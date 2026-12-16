@@ -33,6 +33,14 @@ public interface LoteRepository extends JpaRepository<Lote, UUID> {
     Optional<Lote> findByContainingPoint(@Param("punto") Point punto);
 
     /**
+     * Busca el lote perteneciente al usuario autenticado que contiene un punto dado.
+     * Evita asociar detecciones a lotes de terceros aunque existan polígonos superpuestos.
+     */
+    @Query(value = "SELECT l.* FROM lotes l JOIN fincas f ON l.finca_id = f.id " +
+            "WHERE f.usuario_id = :usuarioId AND ST_Contains(l.geometria, :punto) LIMIT 1", nativeQuery = true)
+    Optional<Lote> findByContainingPointAndUsuarioId(@Param("punto") Point punto, @Param("usuarioId") UUID usuarioId);
+
+    /**
      * Calcula el área del polígono en hectáreas usando funciones geodésicas de PostGIS.
      * ST_Area(geometry::geography) devuelve el área en metros cuadrados sobre el elipsoide WGS84.
      */

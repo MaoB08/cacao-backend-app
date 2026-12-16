@@ -35,6 +35,10 @@ class JwtTokenProviderTest {
         ReflectionTestUtils.setField(provider, "jwtSecret",
                 "9a67471b79e1b212356c9a3d4f828a2a89047fd20c9aa1b3c9f28d8b8e01de11");
         assertThrows(IllegalStateException.class, provider::validateSecret);
+
+        ReflectionTestUtils.setField(provider, "jwtSecret",
+                "cacaoscan_local_dev_jwt_secret_token_key_2026_min_32_chars");
+        assertThrows(IllegalStateException.class, provider::validateSecret);
     }
 
     @Test

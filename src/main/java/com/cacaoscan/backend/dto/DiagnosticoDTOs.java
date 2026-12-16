@@ -45,7 +45,7 @@ public class DiagnosticoDTOs {
         private double probabilidad;          // valor numérico [0.0, 1.0]
         private String confianza;            // Presentación: "87.5%"
         private String severidad;
-        private String modelVersion;          // "monilia-efficientnet_b0-0.1.0"
+        private String modelVersion;          // "monilia-mobilenet_v3_large-0.1.0"
         private boolean concluyente;          // true si status == "ok"
         private List<RecomendacionItem> recomendaciones;
         private LocalDateTime createdAt;

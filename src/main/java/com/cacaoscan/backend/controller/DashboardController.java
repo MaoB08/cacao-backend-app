@@ -38,15 +38,18 @@ public class DashboardController {
     private final com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository;
     private final com.cacaoscan.backend.repository.ChatRepository chatRepository;
     private final AgricultorVisitaService agricultorVisitaService;
+    private final com.cacaoscan.backend.repository.AgronomoFincaRepository agronomoFincaRepository;
 
     public DashboardController(UsuarioRepository usuarioRepository,
                                com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository,
                                com.cacaoscan.backend.repository.ChatRepository chatRepository,
-                               AgricultorVisitaService agricultorVisitaService) {
+                               AgricultorVisitaService agricultorVisitaService,
+                               com.cacaoscan.backend.repository.AgronomoFincaRepository agronomoFincaRepository) {
         this.usuarioRepository = usuarioRepository;
         this.diagnosticoRepository = diagnosticoRepository;
         this.chatRepository = chatRepository;
         this.agricultorVisitaService = agricultorVisitaService;
+        this.agronomoFincaRepository = agronomoFincaRepository;
     }
 
     @GetMapping("/agricultores/dashboard")
@@ -126,16 +129,12 @@ public class DashboardController {
 
         var expertoInfo = new ExpertoDashboardResponse.ExpertoInfo(usuario.getNombre());
 
-        // Consultar agricultores asignados reales (con chats activos)
-        long agricultoresAsignados = chatRepository.countUniqueAgricultoresByExpertoNombre(usuario.getNombre());
-        if (agricultoresAsignados == 0) {
-            // Fallback si no tiene chats asignados
-            agricultoresAsignados = chatRepository.countTotalUniqueAgricultores();
-        }
+        // Consultar agricultores asignados reales (fincas activas asignadas al experto)
+        long agricultoresAsignados = agronomoFincaRepository.countAgricultoresAsignados(usuario);
 
-        // Consultar diagnósticos totales con enfermedad y alertas activas
-        long diagnosticosPendientes = diagnosticoRepository.countByTieneEnfermedadTrue();
-        long alertasActivas = diagnosticoRepository.countAlertasTotales();
+        // Consultar diagnósticos totales con enfermedad y alertas activas (solo fincas asignadas al experto)
+        long diagnosticosPendientes = diagnosticoRepository.countPendientesByAgronomo(usuario);
+        long alertasActivas = diagnosticoRepository.countAlertasByAgronomo(usuario);
 
         var kpis = new ExpertoDashboardResponse.KpiInfo(
                 (int) agricultoresAsignados,
@@ -143,9 +142,9 @@ public class DashboardController {
                 (int) alertasActivas
         );
 
-        // Consultar diagnósticos reales pendientes de revisión
+        // Consultar diagnósticos reales pendientes de revisión solo de fincas asignadas al experto
         List<com.cacaoscan.backend.model.Diagnostico> pendientesList = 
-                diagnosticoRepository.findTop10ByTieneEnfermedadTrueOrderByCreatedAtDesc();
+                diagnosticoRepository.findTop10PendientesByAgronomo(usuario, PageRequest.of(0, 10));
 
         List<ExpertoDashboardResponse.DiagnosticoPendienteInfo> pendientes = pendientesList.stream()
                 .map(d -> {

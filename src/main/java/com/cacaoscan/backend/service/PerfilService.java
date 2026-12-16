@@ -4,6 +4,7 @@ import com.cacaoscan.backend.dto.PerfilResponse;
 import com.cacaoscan.backend.dto.PerfilUpdateRequest;
 import com.cacaoscan.backend.model.Usuario;
 import com.cacaoscan.backend.repository.UsuarioRepository;
+import com.cacaoscan.backend.util.ImageValidationUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,7 +14,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -27,11 +27,17 @@ public class PerfilService {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
-    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
-    private static final List<String> ALLOWED_TYPES = List.of("image/jpeg", "image/png", "image/webp");
+    private com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository;
 
     public PerfilService(UsuarioRepository usuarioRepository) {
         this.usuarioRepository = usuarioRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PerfilService(UsuarioRepository usuarioRepository,
+                         com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository) {
+        this.usuarioRepository = usuarioRepository;
+        this.diagnosticoRepository = diagnosticoRepository;
     }
 
     /**
@@ -59,9 +65,25 @@ public class PerfilService {
         );
         response.setFinca(finca);
 
-        // TODO: Calcular estadísticas reales cuando la tabla de diagnósticos exista
-        // Por ahora devolver datos mock
-        PerfilResponse.EstadisticasInfo stats = new PerfilResponse.EstadisticasInfo(0, 0, "Sin datos");
+        // Calcular estadísticas reales a partir de los diagnósticos persistidos del usuario
+        PerfilResponse.EstadisticasInfo stats;
+        if (diagnosticoRepository != null) {
+            long total = diagnosticoRepository.countByUsuarioId(usuario.getId());
+            if (total > 0) {
+                long sanas = diagnosticoRepository.countSanasByUsuarioId(usuario.getId());
+                int porcentaje = (int) Math.round(((double) sanas / total) * 100);
+                String etiqueta;
+                if (porcentaje >= 80) etiqueta = "Excelente";
+                else if (porcentaje >= 60) etiqueta = "Bueno";
+                else if (porcentaje >= 40) etiqueta = "Alerta";
+                else etiqueta = "Crítico";
+                stats = new PerfilResponse.EstadisticasInfo((int) total, porcentaje, etiqueta);
+            } else {
+                stats = new PerfilResponse.EstadisticasInfo(0, 0, "Sin diagnósticos registrados");
+            }
+        } else {
+            stats = new PerfilResponse.EstadisticasInfo(0, 0, "Sin diagnósticos registrados");
+        }
         response.setEstadisticas(stats);
 
         return response;
@@ -101,14 +123,14 @@ public class PerfilService {
      */
     @Transactional
     public String updateFoto(String email, MultipartFile file) {
-        if (file.isEmpty()) {
+        if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("archivo_vacio");
         }
-        if (file.getSize() > MAX_FILE_SIZE) {
+        if (file.getSize() > ImageValidationUtils.MAX_IMAGE_SIZE_BYTES) {
             throw new IllegalArgumentException("archivo_muy_grande");
         }
         String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_TYPES.contains(contentType)) {
+        if (contentType == null || !ImageValidationUtils.ALLOWED_IMAGE_MIME_TYPES.contains(contentType.toLowerCase())) {
             throw new IllegalArgumentException("tipo_archivo_no_permitido");
         }
 
@@ -118,8 +140,9 @@ public class PerfilService {
         } catch (IOException e) {
             throw new IllegalArgumentException("archivo_invalido");
         }
-        String detectedType = detectImageType(imageBytes);
-        if (!contentType.equals(detectedType)) {
+        String detectedType = ImageValidationUtils.detectImageType(imageBytes);
+        if (detectedType == null || !contentType.equalsIgnoreCase(detectedType)
+                || !ImageValidationUtils.isDecodableImage(imageBytes, detectedType)) {
             throw new IllegalArgumentException("tipo_archivo_no_permitido");
         }
 
@@ -142,8 +165,8 @@ public class PerfilService {
                       });
             }
 
-            // Generar nombre seguro para el archivo basado en MIME type
-            String extension = getSafeExtension(file.getContentType());
+            // Generar nombre seguro para el archivo basado en el tipo detectado real
+            String extension = ImageValidationUtils.getSafeExtension(detectedType);
             String fileName = userPrefix + extension;
             Path filePath = uploadPath.resolve(fileName);
 
@@ -159,30 +182,5 @@ public class PerfilService {
         } catch (IOException e) {
             throw new RuntimeException("Error al guardar la foto de perfil", e);
         }
-    }
-
-    private String getSafeExtension(String contentType) {
-        if ("image/png".equalsIgnoreCase(contentType)) return ".png";
-        if ("image/webp".equalsIgnoreCase(contentType)) return ".webp";
-        return ".jpg";
-    }
-
-    private String detectImageType(byte[] bytes) {
-        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
-            return "image/jpeg";
-        }
-        if (bytes.length >= 8
-                && (bytes[0] & 0xFF) == 0x89
-                && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
-                && (bytes[4] & 0xFF) == 0x0D && (bytes[5] & 0xFF) == 0x0A
-                && (bytes[6] & 0xFF) == 0x1A && (bytes[7] & 0xFF) == 0x0A) {
-            return "image/png";
-        }
-        if (bytes.length >= 12
-                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
-            return "image/webp";
-        }
-        return null;
     }
 }

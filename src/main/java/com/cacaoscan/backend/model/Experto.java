@@ -34,6 +34,9 @@ public class Experto {
     @Column(name = "tiempo_espera_minutos")
     private Integer tiempoEsperaMinutos;
 
+    @Column(length = 30)
+    private String telefono;
+
     @Column(nullable = false)
     private boolean activo = true;
 
@@ -69,6 +72,9 @@ public class Experto {
 
     public Integer getTiempoEsperaMinutos() { return tiempoEsperaMinutos; }
     public void setTiempoEsperaMinutos(Integer tiempoEsperaMinutos) { this.tiempoEsperaMinutos = tiempoEsperaMinutos; }
+
+    public String getTelefono() { return telefono; }
+    public void setTelefono(String telefono) { this.telefono = telefono; }
 
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }

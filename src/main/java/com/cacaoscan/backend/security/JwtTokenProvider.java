@@ -20,10 +20,11 @@ public class JwtTokenProvider {
     private static final Logger logger = LoggerFactory.getLogger(JwtTokenProvider.class);
     private static final Set<String> KNOWN_EXPOSED_SECRETS = Set.of(
             "cacaoscan_super_secret_jwt_key_that_is_at_least_256_bits_long_for_hmac_sha256",
-            "9a67471b79e1b212356c9a3d4f828a2a89047fd20c9aa1b3c9f28d8b8e01de11"
+            "9a67471b79e1b212356c9a3d4f828a2a89047fd20c9aa1b3c9f28d8b8e01de11",
+            "cacaoscan_local_dev_jwt_secret_token_key_2026_min_32_chars"
     );
 
-    @Value("${app.jwt.secret}")
+    @Value("${app.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${app.jwt.accessExpirationMs}")

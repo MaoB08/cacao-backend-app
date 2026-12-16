@@ -17,18 +17,10 @@ public class WebConfig implements WebMvcConfigurer {
         java.nio.file.Path rootPath = java.nio.file.Paths.get(uploadsDir).toAbsolutePath().normalize();
         
         String perfilUri = rootPath.resolve("perfil").toUri().toString();
-        String diagnosticosUri = rootPath.resolve("diagnosticos").toUri().toString();
-        String visitasUri = rootPath.resolve("visitas").toUri().toString();
-
         if (!perfilUri.endsWith("/")) perfilUri += "/";
-        if (!diagnosticosUri.endsWith("/")) diagnosticosUri += "/";
-        if (!visitasUri.endsWith("/")) visitasUri += "/";
 
+        // Solo las fotos de perfil se sirven estáticamente; diagnósticos y visitas usan endpoints autenticados.
         registry.addResourceHandler("/uploads/perfil/**")
                 .addResourceLocations(perfilUri);
-        registry.addResourceHandler("/uploads/diagnosticos/**")
-                .addResourceLocations(diagnosticosUri);
-        registry.addResourceHandler("/uploads/visitas/**")
-                .addResourceLocations(visitasUri);
     }
 }

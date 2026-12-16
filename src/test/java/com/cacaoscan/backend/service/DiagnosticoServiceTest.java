@@ -16,6 +16,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +42,20 @@ class DiagnosticoServiceTest {
     private ObjectMapper objectMapper;
     private DiagnosticoService diagnosticoService;
 
+    private static final byte[] VALID_JPEG_BYTES = createValidImageBytes("jpg");
+    private static final byte[] VALID_PNG_BYTES = createValidImageBytes("png");
+
+    private static byte[] createValidImageBytes(String format) {
+        try {
+            BufferedImage img = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(img, format, baos);
+            return baos.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
@@ -57,12 +74,12 @@ class DiagnosticoServiceTest {
                 "imagen",
                 "mazorca_test.jpg",
                 "image/jpeg",
-                new byte[]{1, 2, 3, 4}
+                VALID_JPEG_BYTES
         );
 
         MlPredictionResponse mlResponse = new MlPredictionResponse();
         mlResponse.setRequestId("req-123");
-        mlResponse.setModelVersion("monilia-efficientnet_b0-0.1.0");
+        mlResponse.setModelVersion("monilia-mobilenet_v3_large-0.1.0");
         mlResponse.setStatus("ok");
 
         MlPredictionItem top = new MlPredictionItem();
@@ -80,7 +97,7 @@ class DiagnosticoServiceTest {
         assertEquals("monilia_m1", response.getCodigoClase());
         assertEquals(0.875, response.getProbabilidad());
         assertEquals("87.5%", response.getConfianza());
-        assertEquals("monilia-efficientnet_b0-0.1.0", response.getModelVersion());
+        assertEquals("monilia-mobilenet_v3_large-0.1.0", response.getModelVersion());
         assertTrue(response.isTieneEnfermedad());
         assertTrue(response.isConcluyente());
         assertEquals("Moniliasis — Etapa inicial", response.getNombreEnfermedad());
@@ -94,12 +111,12 @@ class DiagnosticoServiceTest {
                 "imagen",
                 "sana.png",
                 "image/png",
-                new byte[]{10, 20}
+                VALID_PNG_BYTES
         );
 
         MlPredictionResponse mlResponse = new MlPredictionResponse();
         mlResponse.setRequestId("req-456");
-        mlResponse.setModelVersion("monilia-efficientnet_b0-0.1.0");
+        mlResponse.setModelVersion("monilia-mobilenet_v3_large-0.1.0");
         mlResponse.setStatus("ok");
 
         MlPredictionItem top = new MlPredictionItem();
@@ -136,6 +153,22 @@ class DiagnosticoServiceTest {
     }
 
     @Test
+    @DisplayName("procesarAnalisisIA rechaza MIME falsificado con magic bytes inválidos")
+    void testRechazaFirmaInvalidaMimeFalsificado() {
+        MockMultipartFile fakeFile = new MockMultipartFile(
+                "imagen",
+                "fake.jpg",
+                "image/jpeg",
+                new byte[]{1, 2, 3, 4, 5, 6, 7, 8} // no son magic bytes de JPEG
+        );
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                diagnosticoService.procesarAnalisisIA(fakeFile, "user@test.com"));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(mlServiceClient);
+    }
+
+    @Test
     @DisplayName("guardarDiagnostico persiste campos de trazabilidad ML")
     void testGuardarDiagnostico() {
         Usuario usuario = new Usuario();
@@ -152,7 +185,7 @@ class DiagnosticoServiceTest {
         DiagnosticoResponse dto = new DiagnosticoResponse();
         dto.setCodigoClase("monilia_m2");
         dto.setProbabilidad(0.82);
-        dto.setModelVersion("monilia-efficientnet_b0-0.1.0");
+        dto.setModelVersion("monilia-mobilenet_v3_large-0.1.0");
         dto.setConcluyente(true);
         dto.setTieneEnfermedad(true);
         dto.setNombreEnfermedad("Moniliasis — Etapa intermedia");
@@ -165,7 +198,44 @@ class DiagnosticoServiceTest {
         assertNotNull(saved);
         assertEquals("monilia_m2", saved.getCodigoClase());
         assertEquals(0.82, saved.getProbabilidad());
-        assertEquals("monilia-efficientnet_b0-0.1.0", saved.getModelVersion());
+        assertEquals("monilia-mobilenet_v3_large-0.1.0", saved.getModelVersion());
         verify(diagnosticoRepository).save(any(Diagnostico.class));
+    }
+
+    @Test
+    @DisplayName("procesarAnalisisIA rechaza archivo corrupto aunque tenga firma JPEG")
+    void testRechazaArchivoCorruptoConCabeceraJpeg() {
+        MockMultipartFile corruptJpeg = new MockMultipartFile(
+                "imagen",
+                "corrupt.jpg",
+                "image/jpeg",
+                new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x01, 0x02, 0x03, 0x04}
+        );
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                diagnosticoService.procesarAnalisisIA(corruptJpeg, "user@test.com"));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(mlServiceClient);
+    }
+
+    @Test
+    @DisplayName("obtenerArchivoImagen rechaza acceso de otro usuario con 403")
+    void testRechazaAccesoImagenDiagnosticoAjeno() {
+        Usuario atacante = new Usuario();
+        atacante.setId(UUID.randomUUID());
+        Usuario dueno = new Usuario();
+        dueno.setId(UUID.randomUUID());
+
+        Diagnostico diag = new Diagnostico();
+        diag.setId(UUID.randomUUID());
+        diag.setUsuario(dueno);
+
+        String fileName = dueno.getId() + "_req1.jpg";
+        when(usuarioRepository.findByIdentificador("atacante@test.com")).thenReturn(Optional.of(atacante));
+        when(diagnosticoRepository.findFirstByImagenUrlEndingWith("/" + fileName)).thenReturn(Optional.of(diag));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                diagnosticoService.obtenerArchivoImagen(fileName, "atacante@test.com"));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 }

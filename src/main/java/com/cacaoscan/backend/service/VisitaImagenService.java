@@ -1,11 +1,14 @@
 package com.cacaoscan.backend.service;
 
+import com.cacaoscan.backend.dto.DiagnosticoDTOs.DiagnosticoResponse;
 import com.cacaoscan.backend.dto.VisitaDTOs.*;
 import com.cacaoscan.backend.exception.ResourceNotFoundException;
 import com.cacaoscan.backend.model.*;
 import com.cacaoscan.backend.repository.*;
+import com.cacaoscan.backend.util.ImageValidationUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
@@ -15,12 +18,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -32,7 +39,7 @@ import java.util.stream.Collectors;
 public class VisitaImagenService {
 
     private static final Logger log = LoggerFactory.getLogger(VisitaImagenService.class);
-    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+    private static final long MAX_FILE_SIZE = ImageValidationUtils.MAX_IMAGE_SIZE_BYTES;
     private static final List<String> ALLOWED_TYPES = List.of("image/jpeg", "image/png", "image/webp");
 
     private final VisitaTecnicaRepository visitaRepository;
@@ -41,6 +48,7 @@ public class VisitaImagenService {
     private final AgronomoFincaService agronomoFincaService;
     private final DiagnosticoRepository diagnosticoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final DiagnosticoService diagnosticoService;
 
     @Value("${app.uploads.dir:uploads}")
     private String uploadsDir;
@@ -48,8 +56,25 @@ public class VisitaImagenService {
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
-    @Value("${app.ml-service.url:}")
+    @Value("${app.ml-service.url:http://localhost:8000}")
     private String mlServiceUrl;
+
+    @Autowired
+    public VisitaImagenService(VisitaTecnicaRepository visitaRepository,
+                               VisitaImagenRepository visitaImagenRepository,
+                               LoteRepository loteRepository,
+                               AgronomoFincaService agronomoFincaService,
+                               DiagnosticoRepository diagnosticoRepository,
+                               UsuarioRepository usuarioRepository,
+                               DiagnosticoService diagnosticoService) {
+        this.visitaRepository = visitaRepository;
+        this.visitaImagenRepository = visitaImagenRepository;
+        this.loteRepository = loteRepository;
+        this.agronomoFincaService = agronomoFincaService;
+        this.diagnosticoRepository = diagnosticoRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.diagnosticoService = diagnosticoService;
+    }
 
     public VisitaImagenService(VisitaTecnicaRepository visitaRepository,
                                VisitaImagenRepository visitaImagenRepository,
@@ -57,12 +82,8 @@ public class VisitaImagenService {
                                AgronomoFincaService agronomoFincaService,
                                DiagnosticoRepository diagnosticoRepository,
                                UsuarioRepository usuarioRepository) {
-        this.visitaRepository = visitaRepository;
-        this.visitaImagenRepository = visitaImagenRepository;
-        this.loteRepository = loteRepository;
-        this.agronomoFincaService = agronomoFincaService;
-        this.diagnosticoRepository = diagnosticoRepository;
-        this.usuarioRepository = usuarioRepository;
+        this(visitaRepository, visitaImagenRepository, loteRepository,
+             agronomoFincaService, diagnosticoRepository, usuarioRepository, null);
     }
 
     // ======================== Subir Imagen ========================
@@ -84,10 +105,10 @@ public class VisitaImagenService {
             throw new IllegalArgumentException("El archivo de imagen no puede estar vacío");
         }
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException("El archivo excede el tamaño máximo permitido de 10MB");
+            throw new IllegalArgumentException("El archivo excede el tamaño máximo permitido de 5MB");
         }
 
-        // Validar formato por firma de bytes (Magic Bytes)
+        // Validar formato por firma de bytes (Magic Bytes) y decodificación real
         byte[] fileBytes;
         try {
             fileBytes = file.getBytes();
@@ -95,10 +116,11 @@ public class VisitaImagenService {
             throw new IllegalArgumentException("No se pudo leer el contenido del archivo");
         }
 
-        String detectedMime = detectImageType(fileBytes);
-        if (detectedMime == null || !ALLOWED_TYPES.contains(detectedMime)) {
+        String detectedMime = ImageValidationUtils.detectImageType(fileBytes);
+        if (detectedMime == null || !ALLOWED_TYPES.contains(detectedMime)
+                || !ImageValidationUtils.isDecodableImage(fileBytes, detectedMime)) {
             throw new IllegalArgumentException(
-                    "Formato de imagen inválido. Solo se admiten archivos JPEG, PNG o WEBP reales.");
+                    "Formato de imagen inválido o corrupto. Solo se admiten archivos JPEG, PNG o WEBP reales.");
         }
 
         // Validar lote opcional
@@ -113,7 +135,7 @@ public class VisitaImagenService {
 
         // Guardar archivo en directorio privado
         UUID imagenId = UUID.randomUUID();
-        String extension = getSafeExtension(detectedMime);
+        String extension = ImageValidationUtils.getSafeExtension(detectedMime);
         String fileName = imagenId + extension;
 
         try {
@@ -126,8 +148,8 @@ public class VisitaImagenService {
             throw new RuntimeException("Error al almacenar la imagen en el servidor", e);
         }
 
-        // Crear registro en base de datos con ruta estática pública
-        String imagenUrl = baseUrl + "/uploads/visitas/" + visitaId + "/" + fileName;
+        // Crear registro apuntando al endpoint autenticado de descarga segura
+        String imagenUrl = baseUrl + "/api/v1/visitas/" + visitaId + "/imagenes/" + imagenId + "/archivo";
 
         VisitaImagen imagen = new VisitaImagen();
         imagen.setId(imagenId);
@@ -174,18 +196,10 @@ public class VisitaImagenService {
         }
 
         // Buscar archivo en directorio privado
-        Path visitDir = Paths.get(uploadsDir, "visitas", visitaId.toString());
+        Path targetFile = localizarArchivoFisico(visitaId, imagen);
         try {
-            if (!Files.exists(visitDir)) {
-                throw new ResourceNotFoundException("Archivo no encontrado en almacenamiento");
-            }
-            Path targetFile = Files.list(visitDir)
-                    .filter(p -> p.getFileName().toString().startsWith(imagenId.toString()))
-                    .findFirst()
-                    .orElseThrow(() -> new ResourceNotFoundException("Archivo físico no encontrado"));
-
             byte[] data = Files.readAllBytes(targetFile);
-            String mime = detectImageType(data);
+            String mime = ImageValidationUtils.detectImageType(data);
             if (mime == null) mime = "image/jpeg";
 
             return new ArchivoImagenResponse(new ByteArrayResource(data), mime, data.length);
@@ -210,8 +224,8 @@ public class VisitaImagenService {
         }
 
         // Verificar si el servicio de red neuronal está configurado y disponible
-        if (mlServiceUrl == null || mlServiceUrl.isBlank()) {
-            log.info("Servicio de análisis neuronal no configurado. Respondiendo estado no_disponible de forma veraz.");
+        if (diagnosticoService == null || mlServiceUrl == null || mlServiceUrl.isBlank()) {
+            log.info("Servicio de análisis neuronal no configurado o DiagnosticoService no disponible. Respondiendo estado no_disponible de forma veraz.");
             AnalisisImagenResponse noDisp = new AnalisisImagenResponse();
             noDisp.setStatus("no_disponible");
             noDisp.setMensaje("Servicio de análisis IA no disponible en este momento");
@@ -219,25 +233,87 @@ public class VisitaImagenService {
             return noDisp;
         }
 
-        // Si en el futuro está disponible cacao-ml-service vía ML_SERVICE_URL:
         try {
-            // Nota: Aquí se conectaría mediante HTTP a mlServiceUrl/v1/predictions
-            // Si el servicio no responde o no está disponible, capturar y devolver no_disponible
-            log.info("Intentando conexión con servicio neuronal en: {}", mlServiceUrl);
-            // Por seguridad, si el host no es alcanzable, devolver no_disponible en lugar de simular
-            AnalisisImagenResponse noDisp = new AnalisisImagenResponse();
-            noDisp.setStatus("no_disponible");
-            noDisp.setMensaje("Servicio de análisis IA no disponible o no responde");
-            noDisp.setImagenId(imagenId);
-            return noDisp;
+            // 1. Localizar archivo físico de la imagen de forma robusta (por URL o por ID)
+            Path targetFile = localizarArchivoFisico(visitaId, imagen);
+
+            byte[] bytes = Files.readAllBytes(targetFile);
+            String contentType = ImageValidationUtils.detectImageType(bytes);
+            if (contentType == null) contentType = "image/jpeg";
+            String filename = targetFile.getFileName().toString();
+
+            MultipartFile multipartFile = new ByteArrayMultipartFile(bytes, filename, contentType);
+
+            // 2. Ejecutar análisis mediante red neuronal MobileNetV3
+            DiagnosticoResponse diagResponse = diagnosticoService.procesarAnalisisIA(multipartFile, userEmail);
+
+            // 3. Persistir diagnóstico con trazabilidad agronómica
+            DiagnosticoResponse savedDiag = diagnosticoService.guardarDiagnostico(diagResponse, userEmail);
+
+            // 4. Vincular el análisis a la entidad VisitaImagen
+            Diagnostico diagEntity = diagnosticoRepository.findById(savedDiag.getId()).orElse(null);
+            imagen.setAnalisis(diagEntity);
+            visitaImagenRepository.save(imagen);
+
+            // 5. Retornar respuesta exitosa
+            AnalisisImagenResponse resp = new AnalisisImagenResponse();
+            resp.setStatus("ok");
+            resp.setMensaje("Diagnóstico IA generado exitosamente");
+            resp.setImagenId(imagenId);
+            resp.setAnalisisId(savedDiag.getId());
+            resp.setEnfermedadDetectada(savedDiag.getNombreEnfermedad());
+            resp.setNombreCientifico(savedDiag.getNombreCientifico());
+            resp.setConfianza(savedDiag.getConfianza());
+            resp.setSeveridad(savedDiag.getSeveridad());
+            resp.setModelVersion(savedDiag.getModelVersion());
+            resp.setFechaAnalisis(LocalDateTime.now());
+            return resp;
         } catch (Exception e) {
-            log.warn("Fallo al contactar el servicio neuronal: {}", e.getMessage());
+            log.warn("Fallo al procesar análisis con servicio neuronal para imagen {}: {}", imagenId, e.getMessage());
             AnalisisImagenResponse errResp = new AnalisisImagenResponse();
             errResp.setStatus("no_disponible");
             errResp.setMensaje("No fue posible comunicarse con el servicio de análisis neuronal");
             errResp.setImagenId(imagenId);
             return errResp;
         }
+    }
+
+    private Path localizarArchivoFisico(UUID visitaId, VisitaImagen imagen) {
+        Path visitDir = Paths.get(uploadsDir, "visitas", visitaId.toString());
+
+        // 1. Intentar por el nombre de archivo extraído de imagenUrl (ej. a358835c-c686-4af5-8dac-f70a127a19cc.jpg)
+        if (imagen.getImagenUrl() != null && !imagen.getImagenUrl().isBlank()) {
+            String url = imagen.getImagenUrl();
+            int lastSlash = url.lastIndexOf('/');
+            String fileName = lastSlash >= 0 ? url.substring(lastSlash + 1) : url;
+            Path candidate = visitDir.resolve(fileName).normalize();
+            if (Files.exists(candidate)) {
+                return candidate;
+            }
+        }
+
+        // 2. Intentar buscar por el ID de la imagen en visitDir
+        if (Files.exists(visitDir)) {
+            UUID imagenId = imagen.getId();
+            if (imagenId != null) {
+                Path directCandidate = visitDir.resolve(imagenId.toString()).normalize();
+                if (Files.exists(directCandidate)) return directCandidate;
+
+                for (String ext : List.of(".jpg", ".png", ".webp", ".jpeg")) {
+                    Path withExt = visitDir.resolve(imagenId + ext);
+                    if (Files.exists(withExt)) return withExt;
+                }
+
+                try (var stream = Files.list(visitDir)) {
+                    Optional<Path> found = stream
+                            .filter(p -> p.getFileName().toString().startsWith(imagenId.toString()))
+                            .findFirst();
+                    if (found.isPresent()) return found.get();
+                } catch (IOException ignored) {}
+            }
+        }
+
+        throw new ResourceNotFoundException("Archivo físico de imagen no encontrado");
     }
 
     // ======================== Helpers y DTO interno ========================
@@ -283,31 +359,6 @@ public class VisitaImagenService {
         return r;
     }
 
-    private String getSafeExtension(String contentType) {
-        if ("image/png".equalsIgnoreCase(contentType)) return ".png";
-        if ("image/webp".equalsIgnoreCase(contentType)) return ".webp";
-        return ".jpg";
-    }
-
-    private String detectImageType(byte[] bytes) {
-        if (bytes == null || bytes.length < 8) return null;
-        if ((bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
-            return "image/jpeg";
-        }
-        if ((bytes[0] & 0xFF) == 0x89
-                && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
-                && (bytes[4] & 0xFF) == 0x0D && (bytes[5] & 0xFF) == 0x0A
-                && (bytes[6] & 0xFF) == 0x1A && (bytes[7] & 0xFF) == 0x0A) {
-            return "image/png";
-        }
-        if (bytes.length >= 12
-                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
-            return "image/webp";
-        }
-        return null;
-    }
-
     public static class ArchivoImagenResponse {
         private final Resource resource;
         private final String mediaType;
@@ -322,5 +373,28 @@ public class VisitaImagenService {
         public Resource getResource() { return resource; }
         public String getMediaType() { return mediaType; }
         public long getContentLength() { return contentLength; }
+    }
+
+    private static class ByteArrayMultipartFile implements MultipartFile {
+        private final byte[] bytes;
+        private final String name;
+        private final String contentType;
+
+        public ByteArrayMultipartFile(byte[] bytes, String name, String contentType) {
+            this.bytes = bytes;
+            this.name = name;
+            this.contentType = contentType;
+        }
+
+        @Override public String getName() { return "imagen"; }
+        @Override public String getOriginalFilename() { return name; }
+        @Override public String getContentType() { return contentType; }
+        @Override public boolean isEmpty() { return bytes == null || bytes.length == 0; }
+        @Override public long getSize() { return bytes.length; }
+        @Override public byte[] getBytes() { return bytes; }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
+        @Override public void transferTo(File dest) throws IOException, IllegalStateException {
+            Files.write(dest.toPath(), bytes);
+        }
     }
 }

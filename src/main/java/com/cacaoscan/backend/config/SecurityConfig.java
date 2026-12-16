@@ -47,10 +47,9 @@ public class SecurityConfig {
                     "/v3/api-docs/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
-                    "/uploads/perfil/**",
-                    "/uploads/diagnosticos/**",
-                    "/uploads/visitas/**"
+                    "/uploads/perfil/**"
                 ).permitAll()
+                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             );
 

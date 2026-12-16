@@ -107,4 +107,17 @@ public class MlServiceClient {
             return false;
         }
     }
+
+    /**
+     * Verifica si el servicio ML está listo para inferencias (modelo cargado y operativo).
+     */
+    public boolean isReady() {
+        try {
+            ResponseEntity<String> response = restTemplate.getForEntity(mlServiceUrl + "/ready", String.class);
+            return response.getStatusCode().is2xxSuccessful();
+        } catch (Exception e) {
+            log.warn("Servicio ML no está listo (/ready): {}", e.getMessage());
+            return false;
+        }
+    }
 }

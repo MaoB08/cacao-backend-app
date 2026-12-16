@@ -44,7 +44,7 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:cacaoscan_local_dev_jwt_secret_token_key_2026_min_32_chars}
+    secret: ${JWT_SECRET:}
     accessExpirationMs: ${JWT_ACCESS_EXPIRATION_MS:900000}
     refreshExpirationMs: ${JWT_REFRESH_EXPIRATION_MS:2592000000}
   security:

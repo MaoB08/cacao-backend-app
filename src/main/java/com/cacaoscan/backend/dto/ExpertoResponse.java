@@ -12,6 +12,7 @@ public class ExpertoResponse {
     private String fotoPerfil;
     private boolean disponible;
     private Integer tiempoEspera;
+    private String telefono;
 
     public ExpertoResponse() {}
 
@@ -38,4 +39,7 @@ public class ExpertoResponse {
 
     public Integer getTiempoEspera() { return tiempoEspera; }
     public void setTiempoEspera(Integer tiempoEspera) { this.tiempoEspera = tiempoEspera; }
+
+    public String getTelefono() { return telefono; }
+    public void setTelefono(String telefono) { this.telefono = telefono; }
 }

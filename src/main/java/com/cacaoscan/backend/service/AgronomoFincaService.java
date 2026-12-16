@@ -12,9 +12,12 @@ import com.cacaoscan.backend.repository.FincaRepository;
 import com.cacaoscan.backend.repository.UsuarioRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -126,7 +129,82 @@ public class AgronomoFincaService {
         return agronomoFincaRepository.countFincasActivasByAgronomo(agronomo);
     }
 
+    // ======================== Administración (BE-05) ========================
+
+    /**
+     * Crea o reactiva una asignación agrónomo-finca dejando traza de quién la autorizó.
+     */
+    @Transactional
+    public AsignacionFincaResponse asignarFinca(UUID agronomoId, UUID fincaId, String adminEmail) {
+        Usuario admin = obtenerAdmin(adminEmail);
+
+        Usuario agronomo = usuarioRepository.findById(agronomoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Agrónomo no encontrado"));
+        if (agronomo.getRol() != Rol.EXPERTO) {
+            throw new IllegalArgumentException("El usuario seleccionado no tiene rol de agrónomo (EXPERTO)");
+        }
+
+        Finca finca = fincaRepository.findById(fincaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Finca no encontrada"));
+        if (!finca.isActiva()) {
+            throw new IllegalArgumentException("No se puede asignar una finca inactiva");
+        }
+
+        AgronomoFinca asignacion = agronomoFincaRepository.findByAgronomoAndFinca(agronomo, finca)
+                .orElseGet(AgronomoFinca::new);
+        asignacion.setAgronomo(agronomo);
+        asignacion.setFinca(finca);
+        asignacion.setActiva(true);
+        asignacion.setAsignadoPor(admin);
+
+        AgronomoFinca saved = agronomoFincaRepository.save(asignacion);
+        return toAsignacionResponse(saved);
+    }
+
+    /**
+     * Desactiva una asignación agrónomo-finca existente conservando auditoría.
+     */
+    @Transactional
+    public AsignacionFincaResponse desactivarAsignacion(UUID asignacionId, String adminEmail) {
+        Usuario admin = obtenerAdmin(adminEmail);
+
+        AgronomoFinca asignacion = agronomoFincaRepository.findById(asignacionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Asignación no encontrada"));
+
+        asignacion.setActiva(false);
+        asignacion.setAsignadoPor(admin);
+
+        AgronomoFinca saved = agronomoFincaRepository.save(asignacion);
+        return toAsignacionResponse(saved);
+    }
+
+    /**
+     * Lista asignaciones agrónomo-finca con filtros opcionales para administración.
+     */
+    @Transactional(readOnly = true)
+    public List<AsignacionFincaResponse> listarAsignaciones(UUID agronomoId, UUID fincaId,
+                                                            Boolean soloActivas, String adminEmail) {
+        obtenerAdmin(adminEmail);
+
+        return agronomoFincaRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(af -> agronomoId == null || af.getAgronomo().getId().equals(agronomoId))
+                .filter(af -> fincaId == null || af.getFinca().getId().equals(fincaId))
+                .filter(af -> soloActivas == null || af.isActiva() == soloActivas)
+                .map(this::toAsignacionResponse)
+                .collect(Collectors.toList());
+    }
+
     // ======================== Helpers ========================
+
+    private Usuario obtenerAdmin(String userEmail) {
+        Usuario usuario = usuarioRepository.findByIdentificador(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+        if (usuario.getRol() != Rol.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Solo los administradores pueden gestionar asignaciones agrónomo-finca");
+        }
+        return usuario;
+    }
 
     public Usuario obtenerAgronomo(String userEmail) {
         Usuario usuario = usuarioRepository.findByIdentificador(userEmail)
@@ -175,5 +253,58 @@ public class AgronomoFincaService {
 
         public List<LoteDTOs.LoteResumenResponse> getLotes() { return lotes; }
         public void setLotes(List<LoteDTOs.LoteResumenResponse> lotes) { this.lotes = lotes; }
+    }
+
+    private AsignacionFincaResponse toAsignacionResponse(AgronomoFinca af) {
+        AsignacionFincaResponse dto = new AsignacionFincaResponse();
+        dto.setId(af.getId());
+        dto.setAgronomoId(af.getAgronomo().getId());
+        dto.setAgronomoNombre(af.getAgronomo().getNombre());
+        dto.setFincaId(af.getFinca().getId());
+        dto.setFincaNombre(af.getFinca().getNombre());
+        dto.setActiva(af.isActiva());
+        dto.setAsignadoPorId(af.getAsignadoPor() != null ? af.getAsignadoPor().getId() : null);
+        dto.setAsignadoPorNombre(af.getAsignadoPor() != null ? af.getAsignadoPor().getNombre() : null);
+        dto.setCreatedAt(af.getCreatedAt());
+        return dto;
+    }
+
+    public static class AsignacionFincaResponse {
+        private UUID id;
+        private UUID agronomoId;
+        private String agronomoNombre;
+        private UUID fincaId;
+        private String fincaNombre;
+        private boolean activa;
+        private UUID asignadoPorId;
+        private String asignadoPorNombre;
+        private LocalDateTime createdAt;
+
+        public UUID getId() { return id; }
+        public void setId(UUID id) { this.id = id; }
+
+        public UUID getAgronomoId() { return agronomoId; }
+        public void setAgronomoId(UUID agronomoId) { this.agronomoId = agronomoId; }
+
+        public String getAgronomoNombre() { return agronomoNombre; }
+        public void setAgronomoNombre(String agronomoNombre) { this.agronomoNombre = agronomoNombre; }
+
+        public UUID getFincaId() { return fincaId; }
+        public void setFincaId(UUID fincaId) { this.fincaId = fincaId; }
+
+        public String getFincaNombre() { return fincaNombre; }
+        public void setFincaNombre(String fincaNombre) { this.fincaNombre = fincaNombre; }
+
+        public boolean isActiva() { return activa; }
+        public void setActiva(boolean activa) { this.activa = activa; }
+
+        public UUID getAsignadoPorId() { return asignadoPorId; }
+        public void setAsignadoPorId(UUID asignadoPorId) { this.asignadoPorId = asignadoPorId; }
+
+        public String getAsignadoPorNombre() { return asignadoPorNombre; }
+        public void setAsignadoPorNombre(String asignadoPorNombre) { this.asignadoPorNombre = asignadoPorNombre; }
+
+        public LocalDateTime getCreatedAt() { return createdAt; }
+        public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     }
 }

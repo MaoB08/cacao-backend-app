@@ -2,8 +2,11 @@ package com.cacaoscan.backend.controller;
 
 import com.cacaoscan.backend.dto.DiagnosticoDTOs.*;
 import com.cacaoscan.backend.service.DiagnosticoService;
+import com.cacaoscan.backend.service.VisitaImagenService.ArchivoImagenResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/diagnosticos")
@@ -56,5 +60,33 @@ public class DiagnosticoController {
         }
         List<DiagnosticoResponse> historial = diagnosticoService.obtenerHistorialUsuario(principal.getName());
         return ResponseEntity.ok(historial);
+    }
+
+    @GetMapping("/{id}/imagen")
+    @Operation(summary = "Obtener imagen de diagnóstico", description = "Descarga de forma autenticada la imagen asociada a un diagnóstico autorizado")
+    public ResponseEntity<Resource> obtenerImagenDiagnostico(@PathVariable UUID id, Principal principal) {
+        if (principal == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
+        }
+        ArchivoImagenResponse resp = diagnosticoService.obtenerImagenPorDiagnostico(id, principal.getName());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, resp.getMediaType())
+                .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resp.getContentLength()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + id + "\"")
+                .body(resp.getResource());
+    }
+
+    @GetMapping("/archivo/{fileName}")
+    @Operation(summary = "Obtener archivo de imagen de diagnóstico", description = "Sirve de forma autenticada la fotografía de un diagnóstico para su propietario o agrónomo asignado")
+    public ResponseEntity<Resource> obtenerArchivo(@PathVariable String fileName, Principal principal) {
+        if (principal == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
+        }
+        ArchivoImagenResponse resp = diagnosticoService.obtenerArchivoImagen(fileName, principal.getName());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, resp.getMediaType())
+                .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resp.getContentLength()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + fileName + "\"")
+                .body(resp.getResource());
     }
 }

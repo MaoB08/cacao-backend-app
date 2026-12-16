@@ -66,16 +66,19 @@ public class DeteccionGeoreferenciadaService {
         deteccion.setUbicacion(punto);
         deteccion.setObservaciones(request.getObservaciones());
 
-        // Asignar automáticamente el lote que contiene este punto
-        loteRepository.findByContainingPoint(punto).ifPresent(lote -> {
+        // Asignar automáticamente el lote del propio usuario que contiene este punto
+        loteRepository.findByContainingPointAndUsuarioId(punto, usuario.getId()).ifPresent(lote -> {
             deteccion.setLote(lote);
             logger.info("Detección asignada automáticamente al lote '{}'", lote.getNombre());
         });
 
-        // Vincular a inspección si existe
+        // Vincular a inspección si existe y validar pertenencia al usuario
         if (request.getInspeccionId() != null) {
             Inspeccion inspeccion = inspeccionRepository.findById(request.getInspeccionId())
                     .orElseThrow(() -> new ResourceNotFoundException("Inspección no encontrada"));
+            if (!inspeccion.getLote().getFinca().getUsuario().getId().equals(usuario.getId())) {
+                throw new IllegalArgumentException("No tienes permisos sobre esta inspección");
+            }
             deteccion.setInspeccion(inspeccion);
 
             // Actualizar conteo de la inspección

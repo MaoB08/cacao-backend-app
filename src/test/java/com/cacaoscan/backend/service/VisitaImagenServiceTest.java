@@ -12,6 +12,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,13 +45,20 @@ class VisitaImagenServiceTest {
     private VisitaTecnica visitaEnCurso;
     private Path tempUploadDir;
 
-    // Bytes reales de JPEG y PNG
-    private static final byte[] VALID_JPEG_BYTES = new byte[] {
-            (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46
-    };
-    private static final byte[] VALID_PNG_BYTES = new byte[] {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00
-    };
+    // Bytes reales decodificables de JPEG y PNG
+    private static final byte[] VALID_JPEG_BYTES = createValidImageBytes("jpg");
+    private static final byte[] VALID_PNG_BYTES = createValidImageBytes("png");
+
+    private static byte[] createValidImageBytes(String format) {
+        try {
+            BufferedImage img = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            ImageIO.write(img, format, baos);
+            return baos.toByteArray();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     @BeforeEach
     void setUp() throws IOException {
@@ -280,6 +290,54 @@ class VisitaImagenServiceTest {
 
             assertThrows(IllegalArgumentException.class, () ->
                     service.analizarImagen(visitaEnCurso.getId(), imgAjena.getId(), "agronomo@cacaoscan.com"));
+        }
+
+        @Test
+        @DisplayName("Analiza exitosamente la imagen con el servicio neuronal y persiste el diagnóstico")
+        void analizaExitosamenteConRedNeuronal() throws IOException {
+            UUID imgId = UUID.randomUUID();
+            VisitaImagen img = new VisitaImagen();
+            img.setId(imgId);
+            img.setVisita(visitaEnCurso);
+            img.setImagenUrl("http://localhost:8080/img");
+
+            when(visitaImagenRepository.findById(imgId)).thenReturn(Optional.of(img));
+
+            // Crear archivo físico en tempUploadDir
+            Path dirVisita = tempUploadDir.resolve("visitas").resolve(visitaEnCurso.getId().toString());
+            Files.createDirectories(dirVisita);
+            Files.write(dirVisita.resolve(imgId + ".jpg"), VALID_JPEG_BYTES);
+
+            DiagnosticoService mockDiagService = mock(DiagnosticoService.class);
+            com.cacaoscan.backend.dto.DiagnosticoDTOs.DiagnosticoResponse mockResponse =
+                    new com.cacaoscan.backend.dto.DiagnosticoDTOs.DiagnosticoResponse();
+            mockResponse.setId(UUID.randomUUID());
+            mockResponse.setNombreEnfermedad("Moniliasis — Etapa avanzada");
+            mockResponse.setNombreCientifico("Moniliophthora roreri");
+            mockResponse.setConfianza("94.5%");
+            mockResponse.setSeveridad("Alta — esporulación blanca visible");
+            mockResponse.setModelVersion("MobileNetV3-Large-v1");
+
+            when(mockDiagService.procesarAnalisisIA(any(), eq("agronomo@cacaoscan.com"))).thenReturn(mockResponse);
+            when(mockDiagService.guardarDiagnostico(any(), eq("agronomo@cacaoscan.com"))).thenReturn(mockResponse);
+
+            Diagnostico diagEntity = new Diagnostico();
+            diagEntity.setId(mockResponse.getId());
+            diagEntity.setNombreEnfermedad(mockResponse.getNombreEnfermedad());
+            when(diagnosticoRepository.findById(mockResponse.getId())).thenReturn(Optional.of(diagEntity));
+
+            ReflectionTestUtils.setField(service, "diagnosticoService", mockDiagService);
+            ReflectionTestUtils.setField(service, "mlServiceUrl", "http://localhost:8000");
+
+            AnalisisImagenResponse resp = service.analizarImagen(
+                    visitaEnCurso.getId(), imgId, "agronomo@cacaoscan.com");
+
+            assertNotNull(resp);
+            assertEquals("ok", resp.getStatus());
+            assertEquals("Moniliasis — Etapa avanzada", resp.getEnfermedadDetectada());
+            assertEquals("94.5%", resp.getConfianza());
+            assertEquals(mockResponse.getId(), resp.getAnalisisId());
+            verify(visitaImagenRepository).save(img);
         }
     }
 }

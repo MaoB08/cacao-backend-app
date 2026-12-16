@@ -99,6 +99,7 @@ public class ExpertoService {
         response.setFotoPerfil(experto.getFotoPerfilUrl());
         response.setDisponible(experto.isDisponible());
         response.setTiempoEspera(experto.isDisponible() ? null : experto.getTiempoEsperaMinutos());
+        response.setTelefono(experto.getTelefono());
         return response;
     }
 

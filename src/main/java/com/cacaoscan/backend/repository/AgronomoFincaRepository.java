@@ -68,4 +68,20 @@ public interface AgronomoFincaRepository extends JpaRepository<AgronomoFinca, UU
     @Query("SELECT COUNT(af) FROM AgronomoFinca af " +
            "WHERE af.agronomo = :agronomo AND af.activa = true AND af.finca.activa = true")
     long countFincasActivasByAgronomo(@Param("agronomo") Usuario agronomo);
+
+    /**
+     * Cuenta agricultores únicos con fincas activas asignadas al agrónomo.
+     */
+    @Query("SELECT COUNT(DISTINCT af.finca.usuario) FROM AgronomoFinca af " +
+           "WHERE af.agronomo = :agronomo AND af.activa = true AND af.finca.activa = true")
+    long countAgricultoresAsignados(@Param("agronomo") Usuario agronomo);
+
+    @Query("SELECT CASE WHEN COUNT(af) > 0 THEN true ELSE false END FROM AgronomoFinca af " +
+           "WHERE af.agronomo = :agronomo AND af.finca.usuario = :agricultor " +
+           "AND af.activa = true AND af.finca.activa = true")
+    boolean existsAsignacionConAgricultor(@Param("agronomo") Usuario agronomo, @Param("agricultor") Usuario agricultor);
+
+    java.util.Optional<AgronomoFinca> findByAgronomoAndFinca(Usuario agronomo, Finca finca);
+
+    java.util.List<AgronomoFinca> findAllByOrderByCreatedAtDesc();
 }

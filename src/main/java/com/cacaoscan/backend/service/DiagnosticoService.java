@@ -2,22 +2,33 @@ package com.cacaoscan.backend.service;
 
 import com.cacaoscan.backend.dto.DiagnosticoDTOs.*;
 import com.cacaoscan.backend.model.Diagnostico;
+import com.cacaoscan.backend.model.Rol;
 import com.cacaoscan.backend.model.Usuario;
+import com.cacaoscan.backend.repository.AgronomoFincaRepository;
 import com.cacaoscan.backend.repository.DiagnosticoRepository;
 import com.cacaoscan.backend.repository.UsuarioRepository;
+import com.cacaoscan.backend.service.VisitaImagenService.ArchivoImagenResponse;
+import com.cacaoscan.backend.util.ImageValidationUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,6 +37,8 @@ public class DiagnosticoService {
     private static final Set<String> TIPOS_PERMITIDOS = Set.of(
             "image/jpeg", "image/png", "image/webp", "image/jpg"
     );
+    private static final Pattern SAFE_FILENAME_PATTERN =
+            Pattern.compile("^[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$");
 
     @org.springframework.beans.factory.annotation.Value("${app.uploads.dir:uploads}")
     private String uploadsDir;
@@ -37,6 +50,7 @@ public class DiagnosticoService {
     private final UsuarioRepository usuarioRepository;
     private final ObjectMapper objectMapper;
     private final MlServiceClient mlServiceClient;
+    private AgronomoFincaRepository agronomoFincaRepository;
 
     public DiagnosticoService(DiagnosticoRepository diagnosticoRepository,
                               UsuarioRepository usuarioRepository,
@@ -48,20 +62,47 @@ public class DiagnosticoService {
         this.mlServiceClient = mlServiceClient;
     }
 
+    @Autowired
+    public DiagnosticoService(DiagnosticoRepository diagnosticoRepository,
+                              UsuarioRepository usuarioRepository,
+                              ObjectMapper objectMapper,
+                              MlServiceClient mlServiceClient,
+                              AgronomoFincaRepository agronomoFincaRepository) {
+        this(diagnosticoRepository, usuarioRepository, objectMapper, mlServiceClient);
+        this.agronomoFincaRepository = agronomoFincaRepository;
+    }
+
     /**
-     * Procesa la imagen real enviándola al servicio de inferencia neuronal (EfficientNet-B0).
+     * Procesa la imagen real enviándola al servicio de inferencia neuronal (MobileNetV3-Large).
      * No genera resultados inventados: si el modelo falla o no responde, se lanza excepción explícita.
      */
     public DiagnosticoResponse procesarAnalisisIA(MultipartFile imagen, String userEmail) {
-        // 1. Validar archivo
+        // 1. Validar archivo (tamaño, tipo MIME, firma binaria y decodificación real)
         if (imagen == null || imagen.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La imagen está vacía o no fue proporcionada.");
+        }
+        if (imagen.getSize() > ImageValidationUtils.MAX_IMAGE_SIZE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La imagen excede el tamaño máximo permitido de 5MB.");
         }
 
         String contentType = imagen.getContentType();
         if (contentType == null || !TIPOS_PERMITIDOS.contains(contentType.toLowerCase())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Formato de imagen no soportado. Formatos válidos: JPEG, PNG o WebP.");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = imagen.getBytes();
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer el archivo de imagen.");
+        }
+
+        String detectedMime = ImageValidationUtils.detectImageType(bytes);
+        if (detectedMime == null || !ImageValidationUtils.ALLOWED_IMAGE_MIME_TYPES.contains(detectedMime)
+                || !ImageValidationUtils.isDecodableImage(bytes, detectedMime)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Imagen inválida o corrupta. Solo se admiten archivos reales JPEG, PNG o WebP.");
         }
 
         // 2. Enviar al microservicio ML
@@ -85,23 +126,24 @@ public class DiagnosticoService {
         response.setModelVersion(mlResponse.getModelVersion());
         response.setConcluyente("ok".equalsIgnoreCase(mlResponse.getStatus()));
 
-        // Guardar archivo físico en uploads/diagnosticos
-        String fotoUrl;
+        // Guardar archivo físico en uploads/diagnosticos bajo acceso autenticado
+        String ownerPrefix = usuarioRepository.findByIdentificador(userEmail)
+                .map(u -> u.getId().toString() + "_")
+                .orElse("");
+        String fotoUrl = "";
         try {
-            java.nio.file.Path uploadPath = java.nio.file.Paths.get(uploadsDir, "diagnosticos");
-            java.nio.file.Files.createDirectories(uploadPath);
+            Path uploadPath = Paths.get(uploadsDir != null ? uploadsDir : "uploads", "diagnosticos");
+            Files.createDirectories(uploadPath);
 
-            String ext = ".jpg";
-            if (contentType != null && contentType.contains("png")) ext = ".png";
-            else if (contentType != null && contentType.contains("webp")) ext = ".webp";
+            String ext = ImageValidationUtils.getSafeExtension(detectedMime);
+            String fileName = ownerPrefix + requestId + ext;
+            Path filePath = uploadPath.resolve(fileName);
+            Files.write(filePath, bytes);
 
-            String fileName = requestId + ext;
-            java.nio.file.Path filePath = uploadPath.resolve(fileName);
-            java.nio.file.Files.write(filePath, imagen.getBytes());
-
-            fotoUrl = baseUrl + "/uploads/diagnosticos/" + fileName;
+            String safeBase = baseUrl != null ? baseUrl : "http://localhost:8080";
+            fotoUrl = safeBase + "/api/v1/diagnosticos/archivo/" + fileName;
         } catch (Exception e) {
-            fotoUrl = imagen.getOriginalFilename() != null ? imagen.getOriginalFilename() : "captura_cacao.jpg";
+            fotoUrl = "";
         }
         response.setImagenUrl(fotoUrl);
 
@@ -289,5 +331,82 @@ public class DiagnosticoService {
             }
         }
         return dto;
+    }
+
+    @Transactional(readOnly = true)
+    public ArchivoImagenResponse obtenerArchivoImagen(String fileName, String userEmail) {
+        if (fileName == null || !SAFE_FILENAME_PATTERN.matcher(fileName).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre de archivo inválido");
+        }
+
+        Usuario solicitante = usuarioRepository.findByIdentificador(userEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
+
+        boolean autorizado = fileName.startsWith(solicitante.getId() + "_");
+        if (!autorizado) {
+            Diagnostico diag = diagnosticoRepository.findFirstByImagenUrlEndingWith("/" + fileName)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a esta imagen"));
+            autorizado = tieneAccesoADiagnostico(solicitante, diag);
+        }
+        if (!autorizado) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a esta imagen");
+        }
+
+        return leerArchivoDiagnostico(fileName);
+    }
+
+    @Transactional(readOnly = true)
+    public ArchivoImagenResponse obtenerImagenPorDiagnostico(UUID diagnosticoId, String userEmail) {
+        Usuario solicitante = usuarioRepository.findByIdentificador(userEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
+
+        Diagnostico diag = diagnosticoRepository.findById(diagnosticoId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diagnóstico no encontrado"));
+
+        if (!tieneAccesoADiagnostico(solicitante, diag)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este diagnóstico");
+        }
+
+        String url = diag.getImagenUrl();
+        if (url == null || url.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El diagnóstico no tiene imagen asociada");
+        }
+        int lastSlash = url.lastIndexOf('/');
+        String fileName = lastSlash >= 0 ? url.substring(lastSlash + 1) : url;
+        if (!SAFE_FILENAME_PATTERN.matcher(fileName).matches()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no disponible en almacenamiento local");
+        }
+        return leerArchivoDiagnostico(fileName);
+    }
+
+    private boolean tieneAccesoADiagnostico(Usuario solicitante, Diagnostico diag) {
+        if (diag.getUsuario() == null) {
+            return false;
+        }
+        if (diag.getUsuario().getId().equals(solicitante.getId()) || solicitante.getRol() == Rol.ADMIN) {
+            return true;
+        }
+        if (solicitante.getRol() == Rol.EXPERTO && agronomoFincaRepository != null) {
+            return agronomoFincaRepository.existsAsignacionConAgricultor(solicitante, diag.getUsuario());
+        }
+        return false;
+    }
+
+    private ArchivoImagenResponse leerArchivoDiagnostico(String fileName) {
+        Path baseDir = Paths.get(uploadsDir != null ? uploadsDir : "uploads", "diagnosticos").toAbsolutePath().normalize();
+        Path target = baseDir.resolve(fileName).normalize();
+        if (!target.startsWith(baseDir) || !Files.exists(target)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archivo de imagen no encontrado");
+        }
+        try {
+            byte[] data = Files.readAllBytes(target);
+            String mime = ImageValidationUtils.detectImageType(data);
+            if (mime == null) {
+                mime = "image/jpeg";
+            }
+            return new ArchivoImagenResponse(new ByteArrayResource(data), mime, data.length);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al leer la imagen");
+        }
     }
 }
