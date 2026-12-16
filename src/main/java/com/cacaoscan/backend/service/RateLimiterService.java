@@ -14,6 +14,7 @@ public class RateLimiterService {
     private static final long ATTEMPTS_TTL_MINUTES = 15;
     private static final String ATTEMPTS_PREFIX = "login:attempts:";
     private static final String BLOCKED_PREFIX = "login:blocked:";
+    private static final String RATE_LIMIT_PREFIX = "ratelimit:";
 
     public RateLimiterService(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
@@ -77,6 +78,33 @@ public class RateLimiterService {
     public void resetAttempts(String email, String ip) {
         redisTemplate.delete(getAttemptsKey(email, ip));
         redisTemplate.delete(getBlockedKey(email, ip));
+    }
+
+    /**
+     * Límite genérico de ventana fija: cuenta una solicitud en {@code bucket} para {@code key}.
+     *
+     * @return 0 si la solicitud se permite; si se superó el límite, los segundos que faltan
+     *         para que termine la ventana actual.
+     */
+    public long consume(String bucket, String key, int maxRequests, long windowSeconds) {
+        String redisKey = RATE_LIMIT_PREFIX + bucket + ":" + key.toLowerCase().trim();
+        Long count = redisTemplate.opsForValue().increment(redisKey);
+        if (count == null) {
+            return 0;
+        }
+        if (count == 1L) {
+            redisTemplate.expire(redisKey, windowSeconds, TimeUnit.SECONDS);
+        }
+        if (count <= maxRequests) {
+            return 0;
+        }
+        Long ttl = redisTemplate.getExpire(redisKey, TimeUnit.SECONDS);
+        if (ttl == null || ttl <= 0) {
+            // Clave sin expiración (p. ej. falló el expire anterior): no dejar el bloqueo permanente.
+            redisTemplate.expire(redisKey, windowSeconds, TimeUnit.SECONDS);
+            return windowSeconds;
+        }
+        return ttl;
     }
 
     private String getAttemptsKey(String email, String ip) {

@@ -50,7 +50,19 @@ Docker Compose lee `.env` automáticamente para sustituir variables de su archiv
 
 ```powershell
 $env:JWT_SECRET = '<clave aleatoria de al menos 32 bytes>'
+$env:SPRING_PROFILES_ACTIVE = 'dev'
+$env:REDIS_PASSWORD = '<la misma que en .env>'
+$env:ML_SERVICE_API_KEY = '<la misma que en .env>'
 ```
+
+En `.env` define también `REDIS_PASSWORD` y `ML_SERVICE_API_KEY`: Docker Compose no arranca Redis ni el servicio ML sin ellas.
+
+#### Perfiles
+
+- **Sin perfil (producción):** solo migraciones de esquema (`db/migration`), Swagger desactivado, CORS sin orígenes y `DB_PASSWORD` obligatoria. Si la base contiene las cuentas demo, se desactivan al arrancar (`DemoAccountGuard`).
+- **`dev` (o `local`):** añade los datos demo de `db/seed-dev` (V2, V9, V13, V15), reactiva y completa las cuentas demo, habilita Swagger y los orígenes CORS de la red local.
+
+Las cuentas demo (`agricultor@cacao.com`, `experto@cacao.com`, `pedro.cacao@cacao.com`) tienen contraseña conocida: no uses el perfil `dev` en un servidor accesible por otras personas.
 
 ### 3. Compilar y Ejecutar la Aplicación
 Ejecuta las migraciones y levanta el servidor web:
@@ -68,7 +80,7 @@ El backend estará disponible en: `http://localhost:8080`
 ## 📖 Documentación de la API (OpenAPI)
 
 Una vez que la aplicación esté corriendo, puedes acceder a la documentación interactiva y probar los endpoints desde Swagger UI en:
-👉 **[http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)**
+👉 **[http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)** (solo con el perfil `dev` o `SWAGGER_ENABLED=true`)
 
 ### Resumen de Endpoints:
 

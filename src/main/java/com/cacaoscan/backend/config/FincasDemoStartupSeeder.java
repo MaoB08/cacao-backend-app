@@ -8,11 +8,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * Asegura en cada arranque las tres fincas demo y su asignación al agrónomo.
- * Solo activo en perfiles de desarrollo/local (dev, local, default).
+ * Solo activo con el perfil dev (el perfil "local" lo incluye por grupo).
+ * Nunca en el perfil por defecto: un despliegue sin perfil no debe tener datos demo.
  * No crea duplicados; si los usuarios demo no existen, no inserta registros.
  */
 @Component
-@Profile({"dev", "local", "default"})
+@Profile("dev")
 public class FincasDemoStartupSeeder implements ApplicationRunner {
 
     private final JdbcTemplate jdbcTemplate;
@@ -23,6 +24,10 @@ public class FincasDemoStartupSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        // Reactivar las cuentas demo que DemoAccountGuard pudo desactivar en un arranque sin perfil dev.
+        jdbcTemplate.update("UPDATE usuarios SET activo = true, updated_at = now() "
+                + "WHERE activo = false AND email IN (" + DemoAccounts.sqlInList() + ")");
+
         jdbcTemplate.update("""
                 WITH fincas_demo(nombre, departamento, municipio, vereda, area_total_hectareas, descripcion) AS (
                     VALUES

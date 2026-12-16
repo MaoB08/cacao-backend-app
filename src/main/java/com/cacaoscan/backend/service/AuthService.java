@@ -220,6 +220,11 @@ public class AuthService {
 
         Usuario usuario = refreshToken.getUsuario();
 
+        // Un usuario desactivado no puede seguir renovando su sesión.
+        if (!usuario.isActivo()) {
+            throw new IllegalArgumentException("token_invalido_o_expirado");
+        }
+
         // Generar nuevo Access Token y Refresh Token (Rotación de tokens)
         String tokenIdentifier = usuario.getEmail() != null ? usuario.getEmail() : usuario.getTelefono();
         String newAccessToken = jwtTokenProvider.generateAccessTokenFromUsername(tokenIdentifier);

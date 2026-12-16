@@ -97,14 +97,14 @@ public class JwtTokenProvider {
         try {
             Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
             return true;
-        } catch (MalformedJwtException ex) {
-            logger.error("Token JWT inválido: {}", ex.getMessage());
         } catch (ExpiredJwtException ex) {
-            logger.error("Token JWT expirado: {}", ex.getMessage());
-        } catch (UnsupportedJwtException ex) {
-            logger.error("Token JWT no soportado: {}", ex.getMessage());
+            // Caso normal: el cliente renueva el token con /auth/refresh.
+            logger.debug("Token JWT expirado: {}", ex.getMessage());
+        } catch (JwtException ex) {
+            // Firma inválida, token malformado o no soportado.
+            logger.warn("Token JWT rechazado ({}): {}", ex.getClass().getSimpleName(), ex.getMessage());
         } catch (IllegalArgumentException ex) {
-            logger.error("La cadena de claims JWT está vacía: {}", ex.getMessage());
+            logger.warn("La cadena de claims JWT está vacía: {}", ex.getMessage());
         }
         return false;
     }

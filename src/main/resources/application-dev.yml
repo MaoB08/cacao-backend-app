@@ -1,0 +1,18 @@
+# Perfil de desarrollo local. Activar con SPRING_PROFILES_ACTIVE=dev (o "local").
+# Nunca usar en producción: carga usuarios demo con contraseña conocida.
+spring:
+  datasource:
+    password: ${DB_PASSWORD:cacaopassword}
+
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed-dev
+
+app:
+  security:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://192.168.101.9:8081,http://192.168.101.4:8081}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}

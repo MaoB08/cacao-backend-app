@@ -1,11 +1,18 @@
+# Configuración base = configuración segura (producción).
+# Para desarrollo local activa el perfil "dev" (ver application-dev.yml):
+#   PowerShell: $env:SPRING_PROFILES_ACTIVE = 'dev'
 spring:
   application:
     name: cacao-backend-app
 
+  profiles:
+    group:
+      local: dev
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:cacaodb}
     username: ${DB_USER:cacaouser}
-    password: ${DB_PASSWORD:cacaopassword}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -20,6 +27,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
 
   mail:
     host: ${SMTP_HOST:localhost}
@@ -36,11 +44,23 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # Solo migraciones de esquema y contenido real. Los datos demo viven en
+    # db/seed-dev y solo se cargan con el perfil dev.
+    locations: classpath:db/migration
+    # Una base creada con el perfil dev tiene aplicadas versiones de db/seed-dev
+    # (V2, V9, V13, V15) que aquí no existen; no deben impedir el arranque.
+    # DemoAccountGuard desactiva las cuentas demo en ese caso.
+    ignore-migration-patterns: "*:missing"
 
   servlet:
     multipart:
       max-file-size: 5MB
       max-request-size: 10MB
+
+server:
+  # "none": se usa la IP real de la conexión. Detrás de un proxy inverso de
+  # confianza, configurar FORWARD_HEADERS_STRATEGY=framework para respetar X-Forwarded-For.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 app:
   jwt:
@@ -48,7 +68,8 @@ app:
     accessExpirationMs: ${JWT_ACCESS_EXPIRATION_MS:900000}
     refreshExpirationMs: ${JWT_REFRESH_EXPIRATION_MS:2592000000}
   security:
-    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://192.168.101.9:8081,http://192.168.101.4:8081}
+    # La app nativa no necesita CORS; solo clientes web explícitos.
+    allowed-origins: ${ALLOWED_ORIGINS:}
   uploads:
     dir: ${UPLOADS_DIR:uploads}
   base-url: ${APP_BASE_URL:http://localhost:8080}
@@ -59,7 +80,9 @@ app:
 
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
     path: /v3/api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
     path: /swagger-ui.html
     operationsSorter: method

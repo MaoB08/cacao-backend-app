@@ -167,6 +167,23 @@ public class AuthServiceTest {
     }
 
     @Test
+    public void testRefresh_UsuarioInactivo_Rechazado() {
+        usuario.setActivo(false);
+        RefreshTokenRequest request = new RefreshTokenRequest();
+        request.setRefreshToken("raw_refresh_token");
+
+        RefreshToken token = new RefreshToken();
+        token.setUsuario(usuario);
+        token.setExpiryDate(LocalDateTime.now().plusDays(10));
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> authService.refresh(request));
+        assertEquals("token_invalido_o_expirado", ex.getMessage());
+        verify(jwtTokenProvider, never()).generateAccessTokenFromUsername(anyString());
+        verify(refreshTokenRepository, never()).save(any(RefreshToken.class));
+    }
+
+    @Test
     public void testResetPassword_Success() {
         ResetPasswordRequest request = new ResetPasswordRequest();
         request.setToken("recovery_token");
