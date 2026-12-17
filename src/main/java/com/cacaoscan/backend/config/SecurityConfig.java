@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -47,15 +49,30 @@ public class SecurityConfig {
                     "/v3/api-docs/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
-                    "/uploads/perfil/**"
+                    "/uploads/perfil/**",
+                    // Spring reenvía aquí los errores (p. ej. un 403 por rol); sin esto el
+                    // reenvío llega sin autenticar y se convierte en un 401 engañoso.
+                    "/error"
                 ).permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
-            );
+            )
+            // Sin token, o con token caducado o inválido: 401 (no 403), para que el
+            // cliente sepa que debe renovar la sesión con el refresh token.
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(noAutenticadoEntryPoint()));
 
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    static AuthenticationEntryPoint noAutenticadoEntryPoint() {
+        return (request, response, authException) -> {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(
+                "{\"error\":\"no_autenticado\",\"mensaje\":\"La sesión expiró o no es válida. Inicia sesión de nuevo.\"}");
+        };
     }
 
     @Bean
