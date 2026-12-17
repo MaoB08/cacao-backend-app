@@ -13,6 +13,36 @@ public class PerfilResponse {
     private EstadisticasInfo estadisticas;
     private boolean notificacionesActivas;
     private String versionApp;
+    private String rol;
+    private ResumenCampo resumenCampo;
+
+    public String getRol() { return rol; }
+    public void setRol(String rol) { this.rol = rol; }
+    public ResumenCampo getResumenCampo() { return resumenCampo; }
+    public void setResumenCampo(ResumenCampo resumenCampo) { this.resumenCampo = resumenCampo; }
+
+    /**
+     * Datos de campo calculados (no editables). Agricultor: lotes y su área real.
+     * Experto: fincas asignadas y visitas. Los campos que no aplican al rol van en 0.
+     */
+    public static class ResumenCampo {
+        private BigDecimal hectareasLotes = BigDecimal.ZERO;
+        private long totalLotes;
+        private long fincasAsignadas;
+        private long visitasPendientes;
+        private long visitasCompletadas;
+
+        public BigDecimal getHectareasLotes() { return hectareasLotes; }
+        public void setHectareasLotes(BigDecimal hectareasLotes) { this.hectareasLotes = hectareasLotes; }
+        public long getTotalLotes() { return totalLotes; }
+        public void setTotalLotes(long totalLotes) { this.totalLotes = totalLotes; }
+        public long getFincasAsignadas() { return fincasAsignadas; }
+        public void setFincasAsignadas(long fincasAsignadas) { this.fincasAsignadas = fincasAsignadas; }
+        public long getVisitasPendientes() { return visitasPendientes; }
+        public void setVisitasPendientes(long visitasPendientes) { this.visitasPendientes = visitasPendientes; }
+        public long getVisitasCompletadas() { return visitasCompletadas; }
+        public void setVisitasCompletadas(long visitasCompletadas) { this.visitasCompletadas = visitasCompletadas; }
+    }
 
     public PerfilResponse() {}
 

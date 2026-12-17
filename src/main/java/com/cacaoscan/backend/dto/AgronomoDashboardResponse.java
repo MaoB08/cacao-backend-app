@@ -55,14 +55,20 @@ public class AgronomoDashboardResponse {
         private long programadas;
         private long enCurso;
         private long completadasMes;
+        /** PROGRAMADAS con fecha vencida (subconjunto de {@code programadas}). */
+        private long atrasadas;
 
         public ContadoresInfo() {}
 
-        public ContadoresInfo(long programadas, long enCurso, long completadasMes) {
+        public ContadoresInfo(long programadas, long enCurso, long completadasMes, long atrasadas) {
             this.programadas = programadas;
             this.enCurso = enCurso;
             this.completadasMes = completadasMes;
+            this.atrasadas = atrasadas;
         }
+
+        public long getAtrasadas() { return atrasadas; }
+        public void setAtrasadas(long atrasadas) { this.atrasadas = atrasadas; }
 
         public long getProgramadas() { return programadas; }
         public void setProgramadas(long programadas) { this.programadas = programadas; }
@@ -83,8 +89,12 @@ public class AgronomoDashboardResponse {
         private String agricultorNombre;
         private String loteNombre;
         private String motivo;
+        private boolean atrasada;
 
         public ProximaVisitaInfo() {}
+
+        public boolean isAtrasada() { return atrasada; }
+        public void setAtrasada(boolean atrasada) { this.atrasada = atrasada; }
 
         public UUID getId() { return id; }
         public void setId(UUID id) { this.id = id; }

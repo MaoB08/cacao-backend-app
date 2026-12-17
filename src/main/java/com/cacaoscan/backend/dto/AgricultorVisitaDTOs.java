@@ -136,6 +136,10 @@ public class AgricultorVisitaDTOs {
         private String agronomoNombre;
         private String motivo;
         private String loteNombre;
+        private boolean atrasada;
+
+        public boolean isAtrasada() { return atrasada; }
+        public void setAtrasada(boolean atrasada) { this.atrasada = atrasada; }
 
         public UUID getId() { return id; }
         public void setId(UUID id) { this.id = id; }

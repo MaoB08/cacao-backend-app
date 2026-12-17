@@ -24,6 +24,14 @@ public interface LoteRepository extends JpaRepository<Lote, UUID> {
     @Query("SELECT l FROM Lote l JOIN l.finca f WHERE f.usuario.id = :usuarioId ORDER BY l.createdAt DESC")
     List<Lote> findAllByUsuarioId(@Param("usuarioId") UUID usuarioId);
 
+    /** Suma del área de los lotes del usuario en fincas activas (hectáreas medidas con GPS). */
+    @Query("SELECT COALESCE(SUM(l.areaHectareas), 0) FROM Lote l JOIN l.finca f " +
+           "WHERE f.usuario.id = :usuarioId AND f.activa = true")
+    java.math.BigDecimal sumAreaHectareasByUsuarioId(@Param("usuarioId") UUID usuarioId);
+
+    @Query("SELECT COUNT(l) FROM Lote l JOIN l.finca f WHERE f.usuario.id = :usuarioId AND f.activa = true")
+    long countByUsuarioId(@Param("usuarioId") UUID usuarioId);
+
     /**
      * Busca el lote que contiene geográficamente un punto dado.
      * Utiliza la función ST_Contains de PostGIS para determinar

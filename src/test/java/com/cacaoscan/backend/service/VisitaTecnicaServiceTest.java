@@ -26,6 +26,7 @@ class VisitaTecnicaServiceTest {
     private UsuarioRepository usuarioRepository;
     private AgronomoFincaRepository agronomoFincaRepository;
     private VisitaImagenRepository visitaImagenRepository;
+    private NotificacionService notificacionService;
 
     private AgronomoFincaService agronomoFincaService;
     private VisitaTecnicaService service;
@@ -43,12 +44,14 @@ class VisitaTecnicaServiceTest {
         usuarioRepository = mock(UsuarioRepository.class);
         agronomoFincaRepository = mock(AgronomoFincaRepository.class);
         visitaImagenRepository = mock(VisitaImagenRepository.class);
+        notificacionService = mock(NotificacionService.class);
 
         agronomoFincaService = new AgronomoFincaService(
                 agronomoFincaRepository, fincaRepository, usuarioRepository);
         service = new VisitaTecnicaService(
                 visitaRepository, fincaRepository, loteRepository,
-                usuarioRepository, agronomoFincaService, visitaImagenRepository);
+                usuarioRepository, agronomoFincaService, visitaImagenRepository,
+                notificacionService);
 
         // Setup common entities
         agronomo = new Usuario();
@@ -205,6 +208,7 @@ class VisitaTecnicaServiceTest {
             assertEquals(agricultor.getNombre(), response.getAgricultorNombre());
             assertEquals("Evaluación de moniliasis", response.getMotivo());
             verify(visitaRepository).save(any(VisitaTecnica.class));
+            verify(notificacionService).notificarVisitaProgramada(any(VisitaTecnica.class));
         }
 
         @Test
@@ -309,6 +313,7 @@ class VisitaTecnicaServiceTest {
 
             assertEquals("EN_CURSO", response.getEstado());
             assertNotNull(response.getFechaInicioReal());
+            verifyNoInteractions(notificacionService);
         }
 
         @Test
@@ -331,6 +336,7 @@ class VisitaTecnicaServiceTest {
             assertNotNull(response.getFechaFinReal());
             assertEquals("Se encontraron 3 mazorcas con moniliasis m2", response.getObservaciones());
             assertEquals(50, response.getPlantasRevisadas());
+            verify(notificacionService).notificarVisitaCompletada(visita);
         }
 
         @Test
@@ -344,6 +350,39 @@ class VisitaTecnicaServiceTest {
 
             assertEquals("CANCELADA", response.getEstado());
             assertEquals("Lluvia intensa impide acceso", response.getMotivoCancelacion());
+            verify(notificacionService).notificarVisitaCancelada(visita);
+        }
+
+        @Test
+        @DisplayName("Reprogramar a otra fecha notifica; sin cambio de fecha no")
+        void reprogramarNotificaSoloSiCambiaFecha() {
+            ReprogramarVisitaRequest mismaFecha = new ReprogramarVisitaRequest();
+            mismaFecha.setFechaProgramada(visita.getFechaProgramada());
+            mismaFecha.setMotivo("Solo cambia el motivo");
+            service.reprogramarVisita(visita.getId(), mismaFecha, "agronomo@test.com");
+            verify(notificacionService, never()).notificarVisitaReprogramada(any());
+
+            ReprogramarVisitaRequest otraFecha = new ReprogramarVisitaRequest();
+            otraFecha.setFechaProgramada(LocalDateTime.now().plusDays(5));
+            service.reprogramarVisita(visita.getId(), otraFecha, "agronomo@test.com");
+            verify(notificacionService).notificarVisitaReprogramada(visita);
+        }
+
+        @Test
+        @DisplayName("El dashboard lista las pendientes vencidas y las cuenta como atrasadas")
+        void dashboardIncluyeAtrasadas() {
+            visita.setFechaProgramada(LocalDateTime.now().minusDays(2));
+            when(visitaRepository.countByAgronomoAndEstado(agronomo, EstadoVisita.PROGRAMADA)).thenReturn(1L);
+            when(visitaRepository.countAtrasadasAgronomo(eq(agronomo), any())).thenReturn(1L);
+            when(visitaRepository.findPendientesVisitas(eq(agronomo), any()))
+                    .thenReturn(java.util.List.of(visita));
+
+            var dashboard = service.obtenerDashboard("agronomo@test.com");
+
+            assertEquals(1, dashboard.getContadores().getProgramadas());
+            assertEquals(1, dashboard.getContadores().getAtrasadas());
+            assertEquals(1, dashboard.getProximasVisitas().size());
+            assertTrue(dashboard.getProximasVisitas().get(0).isAtrasada());
         }
 
         @Test

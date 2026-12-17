@@ -45,7 +45,9 @@ public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UU
             Pageable pageable);
 
     /**
-     * Próximas visitas programadas/en curso del agrónomo (para dashboard).
+     * Visitas pendientes (PROGRAMADA o EN_CURSO) del agrónomo para el dashboard,
+     * incluidas las atrasadas, ordenadas por fecha: lo más urgente primero.
+     * Es el mismo universo que cuentan los contadores, para que lista y números coincidan.
      */
     @Query("SELECT v FROM VisitaTecnica v " +
            "JOIN FETCH v.finca f " +
@@ -53,12 +55,21 @@ public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UU
            "LEFT JOIN FETCH v.lote " +
            "WHERE v.agronomo = :agronomo " +
            "AND v.estado IN (com.cacaoscan.backend.model.EstadoVisita.PROGRAMADA, com.cacaoscan.backend.model.EstadoVisita.EN_CURSO) " +
-           "AND v.fechaProgramada >= :desde " +
            "ORDER BY v.fechaProgramada ASC")
-    List<VisitaTecnica> findProximasVisitas(
+    List<VisitaTecnica> findPendientesVisitas(
             @Param("agronomo") Usuario agronomo,
-            @Param("desde") LocalDateTime desde,
             Pageable pageable);
+
+    /**
+     * Visitas PROGRAMADAS cuya fecha ya pasó sin haberse iniciado.
+     */
+    @Query("SELECT COUNT(v) FROM VisitaTecnica v " +
+           "WHERE v.agronomo = :agronomo " +
+           "AND v.estado = com.cacaoscan.backend.model.EstadoVisita.PROGRAMADA " +
+           "AND v.fechaProgramada < :ahora")
+    long countAtrasadasAgronomo(
+            @Param("agronomo") Usuario agronomo,
+            @Param("ahora") LocalDateTime ahora);
 
     /**
      * Detectar conflictos de horario del agrónomo mediante query nativa de PostgreSQL.
@@ -121,7 +132,8 @@ public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UU
     long countProximasVisitasAgricultor(@Param("agricultor") Usuario agricultor);
 
     /**
-     * Próximas visitas del agricultor para su dashboard (max N).
+     * Visitas pendientes del agricultor para su dashboard (max N), incluidas las
+     * atrasadas, con el mismo criterio que {@link #countProximasVisitasAgricultor}.
      */
     @Query("SELECT v FROM VisitaTecnica v " +
            "JOIN FETCH v.finca f " +
@@ -130,10 +142,10 @@ public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UU
            "WHERE v.agricultor = :agricultor " +
            "AND v.estado IN (com.cacaoscan.backend.model.EstadoVisita.PROGRAMADA, " +
            "com.cacaoscan.backend.model.EstadoVisita.EN_CURSO) " +
-           "AND v.fechaProgramada >= :desde " +
            "ORDER BY v.fechaProgramada ASC")
     List<VisitaTecnica> findProximasVisitasAgricultor(
             @Param("agricultor") Usuario agricultor,
-            @Param("desde") LocalDateTime desde,
             Pageable pageable);
+
+    long countByAgricultorAndEstado(Usuario agricultor, EstadoVisita estado);
 }

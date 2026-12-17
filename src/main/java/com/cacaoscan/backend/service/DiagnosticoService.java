@@ -51,6 +51,7 @@ public class DiagnosticoService {
     private final ObjectMapper objectMapper;
     private final MlServiceClient mlServiceClient;
     private AgronomoFincaRepository agronomoFincaRepository;
+    private NotificacionService notificacionService;
 
     public DiagnosticoService(DiagnosticoRepository diagnosticoRepository,
                               UsuarioRepository usuarioRepository,
@@ -67,9 +68,11 @@ public class DiagnosticoService {
                               UsuarioRepository usuarioRepository,
                               ObjectMapper objectMapper,
                               MlServiceClient mlServiceClient,
-                              AgronomoFincaRepository agronomoFincaRepository) {
+                              AgronomoFincaRepository agronomoFincaRepository,
+                              NotificacionService notificacionService) {
         this(diagnosticoRepository, usuarioRepository, objectMapper, mlServiceClient);
         this.agronomoFincaRepository = agronomoFincaRepository;
+        this.notificacionService = notificacionService;
     }
 
     /**
@@ -287,7 +290,29 @@ public class DiagnosticoService {
         }
 
         Diagnostico saved = diagnosticoRepository.save(entity);
+        notificarAgronomosSiEsAlerta(usuario, saved);
         return mapToResponse(saved);
+    }
+
+    /**
+     * Avisa a los agrónomos asignados cuando el diagnóstico es una alerta activa,
+     * con el mismo criterio que {@code countAlertasActivasByUsuarioId}.
+     */
+    private void notificarAgronomosSiEsAlerta(Usuario agricultor, Diagnostico d) {
+        if (notificacionService == null || agronomoFincaRepository == null || !esAlerta(d)) {
+            return;
+        }
+        for (Usuario agronomo : agronomoFincaRepository.findAgronomosAsignadosAAgricultor(agricultor)) {
+            notificacionService.notificarDiagnosticoAlerta(agronomo, d);
+        }
+    }
+
+    static boolean esAlerta(Diagnostico d) {
+        if (!d.isTieneEnfermedad()) return false;
+        String clase = d.getCodigoClase();
+        String sev = d.getSeveridad();
+        return "monilia_m2".equals(clase) || "monilia_m3".equals(clase)
+                || (sev != null && sev.toUpperCase(java.util.Locale.ROOT).contains("ALTA"));
     }
 
     /**

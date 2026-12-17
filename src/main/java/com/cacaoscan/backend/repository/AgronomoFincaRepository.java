@@ -83,5 +83,10 @@ public interface AgronomoFincaRepository extends JpaRepository<AgronomoFinca, UU
 
     java.util.Optional<AgronomoFinca> findByAgronomoAndFinca(Usuario agronomo, Finca finca);
 
+    /** Agrónomos con asignación activa a alguna finca activa del agricultor. */
+    @Query("SELECT DISTINCT af.agronomo FROM AgronomoFinca af " +
+           "WHERE af.finca.usuario = :agricultor AND af.activa = true AND af.finca.activa = true")
+    java.util.List<Usuario> findAgronomosAsignadosAAgricultor(@Param("agricultor") Usuario agricultor);
+
     java.util.List<AgronomoFinca> findAllByOrderByCreatedAtDesc();
 }

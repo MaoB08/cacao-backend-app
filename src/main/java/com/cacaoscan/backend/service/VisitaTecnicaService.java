@@ -29,19 +29,22 @@ public class VisitaTecnicaService {
     private final UsuarioRepository usuarioRepository;
     private final AgronomoFincaService agronomoFincaService;
     private final VisitaImagenRepository visitaImagenRepository;
+    private final NotificacionService notificacionService;
 
     public VisitaTecnicaService(VisitaTecnicaRepository visitaRepository,
                                 FincaRepository fincaRepository,
                                 LoteRepository loteRepository,
                                 UsuarioRepository usuarioRepository,
                                 AgronomoFincaService agronomoFincaService,
-                                VisitaImagenRepository visitaImagenRepository) {
+                                VisitaImagenRepository visitaImagenRepository,
+                                NotificacionService notificacionService) {
         this.visitaRepository = visitaRepository;
         this.fincaRepository = fincaRepository;
         this.loteRepository = loteRepository;
         this.usuarioRepository = usuarioRepository;
         this.agronomoFincaService = agronomoFincaService;
         this.visitaImagenRepository = visitaImagenRepository;
+        this.notificacionService = notificacionService;
     }
 
     // ======================== Crear visita ========================
@@ -98,6 +101,7 @@ public class VisitaTecnicaService {
         visita.setEstado(EstadoVisita.PROGRAMADA);
 
         VisitaTecnica saved = visitaRepository.save(visita);
+        notificacionService.notificarVisitaProgramada(saved);
         return toDetalleResponse(saved);
     }
 
@@ -164,6 +168,7 @@ public class VisitaTecnicaService {
             throw new IllegalArgumentException("Hay un conflicto de horario con la nueva fecha");
         }
 
+        boolean cambioFecha = !request.getFechaProgramada().equals(visita.getFechaProgramada());
         visita.setFechaProgramada(request.getFechaProgramada());
         if (request.getDuracionEstimadaMin() != null) {
             visita.setDuracionEstimadaMin(request.getDuracionEstimadaMin());
@@ -176,6 +181,9 @@ public class VisitaTecnicaService {
         }
 
         VisitaTecnica saved = visitaRepository.save(visita);
+        if (cambioFecha) {
+            notificacionService.notificarVisitaReprogramada(saved);
+        }
         return toDetalleResponse(saved);
     }
 
@@ -196,6 +204,7 @@ public class VisitaTecnicaService {
         visita.setMotivoCancelacion(request.getMotivoCancelacion());
 
         VisitaTecnica saved = visitaRepository.save(visita);
+        notificacionService.notificarVisitaCancelada(saved);
         return toDetalleResponse(saved);
     }
 
@@ -250,6 +259,7 @@ public class VisitaTecnicaService {
         }
 
         VisitaTecnica saved = visitaRepository.save(visita);
+        notificacionService.notificarVisitaCompletada(saved);
         return toDetalleResponse(saved);
     }
 
@@ -271,13 +281,14 @@ public class VisitaTecnicaService {
                 .with(TemporalAdjusters.firstDayOfMonth())
                 .withHour(0).withMinute(0).withSecond(0).withNano(0);
         long completadasMes = visitaRepository.countCompletadasDesde(agronomo, inicioMes);
+        LocalDateTime ahora = LocalDateTime.now();
+        long atrasadas = visitaRepository.countAtrasadasAgronomo(agronomo, ahora);
         AgronomoDashboardResponse.ContadoresInfo contadores =
-                new AgronomoDashboardResponse.ContadoresInfo(programadas, enCurso, completadasMes);
+                new AgronomoDashboardResponse.ContadoresInfo(programadas, enCurso, completadasMes, atrasadas);
 
-        // Próximas visitas
-        List<VisitaTecnica> proximas = visitaRepository.findProximasVisitas(
+        // Visitas pendientes (incluye atrasadas, para que coincidan con los contadores)
+        List<VisitaTecnica> proximas = visitaRepository.findPendientesVisitas(
                 agronomo,
-                LocalDateTime.now(),
                 PageRequest.of(0, MAX_PROXIMAS_VISITAS_DASHBOARD));
 
         List<AgronomoDashboardResponse.ProximaVisitaInfo> proximasInfo = proximas.stream()
@@ -291,6 +302,7 @@ public class VisitaTecnicaService {
                     info.setAgricultorNombre(v.getAgricultor().getNombre());
                     info.setLoteNombre(v.getLote() != null ? v.getLote().getNombre() : null);
                     info.setMotivo(v.getMotivo());
+                    info.setAtrasada(AgricultorVisitaService.esAtrasada(v, ahora));
                     return info;
                 })
                 .collect(Collectors.toList());

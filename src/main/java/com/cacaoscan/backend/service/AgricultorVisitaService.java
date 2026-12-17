@@ -58,19 +58,11 @@ public class AgricultorVisitaService {
         Usuario agricultor = obtenerAgricultor(userEmail);
 
         long proximas = visitaRepository.countProximasVisitasAgricultor(agricultor);
-        long completadas = visitaRepository.countByAgronomoAndEstado(agricultor, EstadoVisita.COMPLETADA);
-        // Nota: countByAgronomoAndEstado busca por el campo agronomo.
-        // Necesitamos contar completadas del agricultor.
-        // Usaremos una consulta alternativa — contar a partir de la lista.
-        Page<VisitaTecnica> todasVisitas = visitaRepository.findByAgricultorWithFilters(
-                agricultor, null, PageRequest.of(0, 1000));
-        long completadasTotal = todasVisitas.getContent().stream()
-                .filter(v -> v.getEstado() == EstadoVisita.COMPLETADA)
-                .count();
+        long completadasTotal = visitaRepository.countByAgricultorAndEstado(agricultor, EstadoVisita.COMPLETADA);
 
+        LocalDateTime ahora = LocalDateTime.now();
         List<VisitaTecnica> proximasVisitas = visitaRepository.findProximasVisitasAgricultor(
-                agricultor, LocalDateTime.now(),
-                PageRequest.of(0, MAX_PROXIMAS_DASHBOARD));
+                agricultor, PageRequest.of(0, MAX_PROXIMAS_DASHBOARD));
 
         List<ProximaVisitaAgricultorInfo> proximasInfo = proximasVisitas.stream()
                 .map(v -> {
@@ -82,6 +74,7 @@ public class AgricultorVisitaService {
                     info.setAgronomoNombre(v.getAgronomo().getNombre());
                     info.setMotivo(v.getMotivo());
                     info.setLoteNombre(v.getLote() != null ? v.getLote().getNombre() : null);
+                    info.setAtrasada(esAtrasada(v, ahora));
                     return info;
                 })
                 .collect(Collectors.toList());
@@ -90,6 +83,12 @@ public class AgricultorVisitaService {
     }
 
     // ======================== Helpers ========================
+
+    static boolean esAtrasada(VisitaTecnica v, LocalDateTime ahora) {
+        return v.getEstado() == EstadoVisita.PROGRAMADA
+                && v.getFechaProgramada() != null
+                && v.getFechaProgramada().isBefore(ahora);
+    }
 
     private Usuario obtenerAgricultor(String userEmail) {
         Usuario usuario = usuarioRepository.findByIdentificador(userEmail)

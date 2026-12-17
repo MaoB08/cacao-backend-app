@@ -182,11 +182,7 @@ class AgricultorVisitaServiceTest {
             when(usuarioRepository.findByIdentificador("pedro@cacao.com")).thenReturn(Optional.of(agricultor));
             when(visitaRepository.countProximasVisitasAgricultor(agricultor)).thenReturn(2L);
 
-            // Visitas completadas para conteo total
-            VisitaTecnica vCompletada = new VisitaTecnica();
-            vCompletada.setEstado(EstadoVisita.COMPLETADA);
-            when(visitaRepository.findByAgricultorWithFilters(eq(agricultor), isNull(), any(Pageable.class)))
-                    .thenReturn(new PageImpl<>(List.of(vCompletada)));
+            when(visitaRepository.countByAgricultorAndEstado(agricultor, EstadoVisita.COMPLETADA)).thenReturn(1L);
 
             // Próxima visita programada
             VisitaTecnica vProxima = new VisitaTecnica();
@@ -197,7 +193,7 @@ class AgricultorVisitaServiceTest {
             vProxima.setAgronomo(agronomo);
             vProxima.setMotivo("Evaluación fitosanitaria trimestral");
 
-            when(visitaRepository.findProximasVisitasAgricultor(eq(agricultor), any(LocalDateTime.class), any(Pageable.class)))
+            when(visitaRepository.findProximasVisitasAgricultor(eq(agricultor), any(Pageable.class)))
                     .thenReturn(List.of(vProxima));
 
             VisitasAgricultorDashboardInfo info = service.obtenerDashboardVisitas("pedro@cacao.com");
@@ -212,6 +208,38 @@ class AgricultorVisitaServiceTest {
             assertEquals("Finca El Paraíso", prox.getFincaNombre());
             assertEquals("Dra. María Agrónoma", prox.getAgronomoNombre());
             assertEquals("Evaluación fitosanitaria trimestral", prox.getMotivo());
+            assertFalse(prox.isAtrasada());
+        }
+
+        @Test
+        @DisplayName("Incluye visitas pendientes vencidas y las marca como atrasadas")
+        void obtenerDashboardVisitas_incluyeAtrasadas() {
+            when(usuarioRepository.findByIdentificador("pedro@cacao.com")).thenReturn(Optional.of(agricultor));
+            when(visitaRepository.countProximasVisitasAgricultor(agricultor)).thenReturn(2L);
+
+            VisitaTecnica vencida = new VisitaTecnica();
+            vencida.setId(UUID.randomUUID());
+            vencida.setEstado(EstadoVisita.PROGRAMADA);
+            vencida.setFechaProgramada(LocalDateTime.now().minusDays(3));
+            vencida.setFinca(finca);
+            vencida.setAgronomo(agronomo);
+
+            VisitaTecnica enCurso = new VisitaTecnica();
+            enCurso.setId(UUID.randomUUID());
+            enCurso.setEstado(EstadoVisita.EN_CURSO);
+            enCurso.setFechaProgramada(LocalDateTime.now().minusDays(1));
+            enCurso.setFinca(finca);
+            enCurso.setAgronomo(agronomo);
+
+            when(visitaRepository.findProximasVisitasAgricultor(eq(agricultor), any(Pageable.class)))
+                    .thenReturn(List.of(vencida, enCurso));
+
+            VisitasAgricultorDashboardInfo info = service.obtenerDashboardVisitas("pedro@cacao.com");
+
+            // La lista y el contador cubren las mismas visitas
+            assertEquals(info.getProximasVisitas(), info.getProximas().size());
+            assertTrue(info.getProximas().get(0).isAtrasada());
+            assertFalse(info.getProximas().get(1).isAtrasada(), "Una visita EN_CURSO no está atrasada");
         }
     }
 }

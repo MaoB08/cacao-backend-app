@@ -2,8 +2,13 @@ package com.cacaoscan.backend.service;
 
 import com.cacaoscan.backend.dto.PerfilResponse;
 import com.cacaoscan.backend.dto.PerfilUpdateRequest;
+import com.cacaoscan.backend.model.EstadoVisita;
+import com.cacaoscan.backend.model.Rol;
 import com.cacaoscan.backend.model.Usuario;
+import com.cacaoscan.backend.repository.AgronomoFincaRepository;
+import com.cacaoscan.backend.repository.LoteRepository;
 import com.cacaoscan.backend.repository.UsuarioRepository;
+import com.cacaoscan.backend.repository.VisitaTecnicaRepository;
 import com.cacaoscan.backend.util.ImageValidationUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,16 +33,30 @@ public class PerfilService {
     private String baseUrl;
 
     private com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository;
+    private LoteRepository loteRepository;
+    private AgronomoFincaRepository agronomoFincaRepository;
+    private VisitaTecnicaRepository visitaRepository;
 
     public PerfilService(UsuarioRepository usuarioRepository) {
         this.usuarioRepository = usuarioRepository;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public PerfilService(UsuarioRepository usuarioRepository,
                          com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository) {
         this.usuarioRepository = usuarioRepository;
         this.diagnosticoRepository = diagnosticoRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PerfilService(UsuarioRepository usuarioRepository,
+                         com.cacaoscan.backend.repository.DiagnosticoRepository diagnosticoRepository,
+                         LoteRepository loteRepository,
+                         AgronomoFincaRepository agronomoFincaRepository,
+                         VisitaTecnicaRepository visitaRepository) {
+        this(usuarioRepository, diagnosticoRepository);
+        this.loteRepository = loteRepository;
+        this.agronomoFincaRepository = agronomoFincaRepository;
+        this.visitaRepository = visitaRepository;
     }
 
     /**
@@ -85,8 +104,26 @@ public class PerfilService {
             stats = new PerfilResponse.EstadisticasInfo(0, 0, "Sin diagnósticos registrados");
         }
         response.setEstadisticas(stats);
+        response.setRol(usuario.getRol() != null ? usuario.getRol().name() : null);
+        response.setResumenCampo(calcularResumenCampo(usuario));
 
         return response;
+    }
+
+    private PerfilResponse.ResumenCampo calcularResumenCampo(Usuario usuario) {
+        PerfilResponse.ResumenCampo resumen = new PerfilResponse.ResumenCampo();
+        if (usuario.getRol() == Rol.AGRICULTOR && loteRepository != null) {
+            java.math.BigDecimal area = loteRepository.sumAreaHectareasByUsuarioId(usuario.getId());
+            resumen.setHectareasLotes(area != null ? area.setScale(2, java.math.RoundingMode.HALF_UP) : java.math.BigDecimal.ZERO);
+            resumen.setTotalLotes(loteRepository.countByUsuarioId(usuario.getId()));
+        } else if (usuario.getRol() == Rol.EXPERTO && agronomoFincaRepository != null && visitaRepository != null) {
+            resumen.setFincasAsignadas(agronomoFincaRepository.countFincasActivasByAgronomo(usuario));
+            resumen.setVisitasPendientes(
+                    visitaRepository.countByAgronomoAndEstado(usuario, EstadoVisita.PROGRAMADA)
+                    + visitaRepository.countByAgronomoAndEstado(usuario, EstadoVisita.EN_CURSO));
+            resumen.setVisitasCompletadas(visitaRepository.countByAgronomoAndEstado(usuario, EstadoVisita.COMPLETADA));
+        }
+        return resumen;
     }
 
     /**
