@@ -20,6 +20,11 @@ public class VisitaTecnica {
     @GeneratedValue(strategy = GenerationType.AUTO)
     private UUID id;
 
+    /** Bloqueo optimista: evita que dos ediciones simultáneas se pisen. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "agronomo_id", nullable = false)
     private Usuario agronomo;

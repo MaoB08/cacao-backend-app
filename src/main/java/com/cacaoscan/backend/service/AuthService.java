@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -48,6 +50,7 @@ public class AuthService {
     private final StringRedisTemplate redisTemplate;
 
     private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
+    static final int MAX_SESIONES_POR_USUARIO = 5;
 
     @Value("${app.jwt.refreshExpirationMs}")
     private long jwtRefreshExpirationMs;
@@ -107,8 +110,7 @@ public class AuthService {
             String rawRefreshToken = UUID.randomUUID().toString();
             String tokenHash = sha256(rawRefreshToken);
 
-            // Limpiar refresh tokens anteriores del usuario
-            refreshTokenRepository.deleteByUsuario(usuario);
+            limpiarSesionesSobrantes(usuario);
 
             // Guardar el nuevo refresh token
             RefreshToken refreshToken = new RefreshToken();
@@ -315,6 +317,24 @@ public class AuthService {
     public boolean isTokenBlacklisted(String token) {
         Boolean exists = redisTemplate.hasKey(BLACKLIST_PREFIX + token);
         return exists != null && exists;
+    }
+
+    /**
+     * Una cuenta puede estar abierta en varios dispositivos. Se quitan las sesiones vencidas y,
+     * si ya se alcanzó el máximo, las menos usadas (cada renovación actualiza la fecha).
+     */
+    private void limpiarSesionesSobrantes(Usuario usuario) {
+        LocalDateTime ahora = LocalDateTime.now();
+        List<UUID> sobrantes = new ArrayList<>();
+        int vigentes = 0;
+        for (RefreshToken sesion : refreshTokenRepository.findByUsuarioOrderByCreatedAtDesc(usuario)) {
+            if (sesion.getExpiryDate().isBefore(ahora) || ++vigentes >= MAX_SESIONES_POR_USUARIO) {
+                sobrantes.add(sesion.getId());
+            }
+        }
+        if (!sobrantes.isEmpty()) {
+            refreshTokenRepository.eliminar(sobrantes);
+        }
     }
 
     /**

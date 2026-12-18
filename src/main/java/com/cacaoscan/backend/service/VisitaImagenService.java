@@ -14,7 +14,9 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -49,6 +51,7 @@ public class VisitaImagenService {
     private final DiagnosticoRepository diagnosticoRepository;
     private final UsuarioRepository usuarioRepository;
     private final DiagnosticoService diagnosticoService;
+    private final TransactionTemplate transaccion;
 
     @Value("${app.uploads.dir:uploads}")
     private String uploadsDir;
@@ -66,7 +69,8 @@ public class VisitaImagenService {
                                AgronomoFincaService agronomoFincaService,
                                DiagnosticoRepository diagnosticoRepository,
                                UsuarioRepository usuarioRepository,
-                               DiagnosticoService diagnosticoService) {
+                               DiagnosticoService diagnosticoService,
+                               PlatformTransactionManager transactionManager) {
         this.visitaRepository = visitaRepository;
         this.visitaImagenRepository = visitaImagenRepository;
         this.loteRepository = loteRepository;
@@ -74,6 +78,7 @@ public class VisitaImagenService {
         this.diagnosticoRepository = diagnosticoRepository;
         this.usuarioRepository = usuarioRepository;
         this.diagnosticoService = diagnosticoService;
+        this.transaccion = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     public VisitaImagenService(VisitaTecnicaRepository visitaRepository,
@@ -83,7 +88,7 @@ public class VisitaImagenService {
                                DiagnosticoRepository diagnosticoRepository,
                                UsuarioRepository usuarioRepository) {
         this(visitaRepository, visitaImagenRepository, loteRepository,
-             agronomoFincaService, diagnosticoRepository, usuarioRepository, null);
+             agronomoFincaService, diagnosticoRepository, usuarioRepository, null, null);
     }
 
     // ======================== Subir Imagen ========================
@@ -211,7 +216,10 @@ public class VisitaImagenService {
 
     // ======================== Análisis IA (MA-17) ========================
 
-    @Transactional
+    /**
+     * Sin @Transactional a propósito: la IA puede tardar y no debe retener una conexión de base
+     * de datos mientras tanto. Solo el guardado final va en una transacción.
+     */
     public AnalisisImagenResponse analizarImagen(UUID visitaId, UUID imagenId, String userEmail) {
         Usuario agronomo = agronomoFincaService.obtenerAgronomo(userEmail);
         VisitaTecnica visita = obtenerVisitaVerificada(visitaId, agronomo);
@@ -248,14 +256,17 @@ public class VisitaImagenService {
             DiagnosticoResponse diagResponse = diagnosticoService.procesarAnalisisIA(multipartFile, userEmail);
 
             // 3. Persistir diagnóstico con trazabilidad agronómica
-            DiagnosticoResponse savedDiag = diagnosticoService.guardarDiagnostico(diagResponse, userEmail);
+            //    y vincularlo a la imagen: se guardan ambos o ninguno
+            DiagnosticoResponse savedDiag = transaccion.execute(estado -> {
+                DiagnosticoResponse guardado = diagnosticoService.guardarDiagnostico(diagResponse, userEmail);
+                VisitaImagen actual = visitaImagenRepository.findById(imagenId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Imagen no encontrada"));
+                actual.setAnalisis(diagnosticoRepository.findById(guardado.getId()).orElse(null));
+                visitaImagenRepository.save(actual);
+                return guardado;
+            });
 
-            // 4. Vincular el análisis a la entidad VisitaImagen
-            Diagnostico diagEntity = diagnosticoRepository.findById(savedDiag.getId()).orElse(null);
-            imagen.setAnalisis(diagEntity);
-            visitaImagenRepository.save(imagen);
-
-            // 5. Retornar respuesta exitosa
+            // 4. Retornar respuesta exitosa
             AnalisisImagenResponse resp = new AnalisisImagenResponse();
             resp.setStatus("ok");
             resp.setMensaje("Diagnóstico IA generado exitosamente");
@@ -289,6 +300,17 @@ public class VisitaImagenService {
             Path candidate = visitDir.resolve(fileName).normalize();
             if (Files.exists(candidate)) {
                 return candidate;
+            }
+
+            // Formato .../imagenes/{archivo}/archivo: el nombre del archivo es el penúltimo tramo
+            String[] tramos = url.split("/");
+            if ("archivo".equals(fileName) && tramos.length >= 2) {
+                for (String ext : List.of(".jpg", ".png", ".webp")) {
+                    Path porUrl = visitDir.resolve(tramos[tramos.length - 2] + ext).normalize();
+                    if (porUrl.startsWith(visitDir.normalize()) && Files.exists(porUrl)) {
+                        return porUrl;
+                    }
+                }
             }
         }
 
@@ -343,7 +365,7 @@ public class VisitaImagenService {
     private VisitaImagenResponse toImagenResponse(VisitaImagen img) {
         VisitaImagenResponse r = new VisitaImagenResponse();
         r.setId(img.getId());
-        r.setImagenUrl(img.getImagenUrl());
+        r.setImagenUrl(img.urlDescarga());
         r.setNotas(img.getNotas());
         if (img.getLote() != null) {
             r.setLoteId(img.getLote().getId());

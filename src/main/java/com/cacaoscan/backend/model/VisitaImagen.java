@@ -47,6 +47,15 @@ public class VisitaImagen {
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
 
+    /**
+     * Dirección para descargar la imagen. Al guardar, la base asigna un id distinto del que
+     * quedó escrito en imagenUrl (.../imagenes/{archivo}/archivo), así que se usa el id real.
+     */
+    public String urlDescarga() {
+        if (imagenUrl == null || id == null) return imagenUrl;
+        return imagenUrl.replaceFirst("/imagenes/[^/]+/archivo$", "/imagenes/" + id + "/archivo");
+    }
+
     public VisitaTecnica getVisita() { return visita; }
     public void setVisita(VisitaTecnica visita) { this.visita = visita; }
 

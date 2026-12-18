@@ -10,6 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -19,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +59,10 @@ class DiagnosticoServiceTest {
         }
     }
 
+    /** Las pruebas no deben dejar archivos en la carpeta real de fotos. */
+    @TempDir
+    Path uploadsTemporal;
+
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
@@ -65,6 +72,7 @@ class DiagnosticoServiceTest {
                 objectMapper,
                 mlServiceClient
         );
+        ReflectionTestUtils.setField(diagnosticoService, "uploadsDir", uploadsTemporal.toString());
     }
 
     @Test

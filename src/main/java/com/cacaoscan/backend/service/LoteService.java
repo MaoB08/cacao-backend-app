@@ -65,7 +65,8 @@ public class LoteService {
         Usuario usuario = usuarioRepository.findByIdentificador(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
-        Finca finca = fincaRepository.findById(request.getFincaId())
+        // Bloqueada: dos lotes creados a la vez no deben repetir nombre ni perder área en el total
+        Finca finca = fincaRepository.bloquear(request.getFincaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Finca no encontrada"));
 
         if (!finca.getUsuario().getId().equals(usuario.getId())) {
@@ -204,6 +205,7 @@ public class LoteService {
 
         validarPropietario(lote, userEmail);
         Finca finca = lote.getFinca();
+        fincaRepository.bloquear(finca.getId());
         loteRepository.delete(lote);
         recalcularAreaFinca(finca);
     }

@@ -16,6 +16,9 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    # Devolver la conexión al terminar cada transacción, no al terminar la petición:
+    # si no, una respuesta lenta de la IA retiene conexiones y bloquea a los demás usuarios
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false

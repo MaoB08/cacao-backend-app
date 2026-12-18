@@ -12,6 +12,11 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.AUTO)
     private UUID id;
 
+    /** Bloqueo optimista: evita que dos ediciones simultáneas se pisen. */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @Column(nullable = false, length = 150)
     private String nombre;
 

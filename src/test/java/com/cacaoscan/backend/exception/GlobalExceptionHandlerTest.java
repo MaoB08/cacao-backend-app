@@ -19,4 +19,14 @@ class GlobalExceptionHandlerTest {
         assertFalse(response.getBody().containsKey("tipo"));
         assertFalse(response.getBody().toString().contains("database password leaked"));
     }
+
+    @Test
+    void edicionSimultaneaRespondeConflictoConMensajeClaro() {
+        var response = new GlobalExceptionHandler().handleConcurrencyFailure(
+                new org.springframework.dao.OptimisticLockingFailureException("Row was updated"));
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("conflicto_edicion", response.getBody().get("error"));
+        assertFalse(response.getBody().toString().contains("Row was updated"));
+    }
 }

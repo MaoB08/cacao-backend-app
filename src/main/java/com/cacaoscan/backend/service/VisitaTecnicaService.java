@@ -79,6 +79,8 @@ public class VisitaTecnicaService {
                 ? request.getDuracionEstimadaMin() : DEFAULT_DURACION_MIN;
         LocalDateTime finEstimado = request.getFechaProgramada().plusMinutes(duracion);
 
+        // Bloquear la agenda: dos solicitudes simultáneas no deben ver libre el mismo horario
+        usuarioRepository.bloquear(agronomo.getId());
         long conflictos = visitaRepository.countConflictos(
                 agronomo.getId(),
                 request.getFechaProgramada(),
@@ -160,6 +162,8 @@ public class VisitaTecnicaService {
                 : (visita.getDuracionEstimadaMin() != null ? visita.getDuracionEstimadaMin() : DEFAULT_DURACION_MIN);
         LocalDateTime finEstimado = request.getFechaProgramada().plusMinutes(duracion);
 
+        // Bloquear la agenda: dos solicitudes simultáneas no deben ver libre el mismo horario
+        usuarioRepository.bloquear(agronomo.getId());
         long conflictos = visitaRepository.countConflictos(
                 agronomo.getId(), request.getFechaProgramada(), finEstimado, visita.getId());
         if (conflictos > 0) {
@@ -395,7 +399,7 @@ public class VisitaTecnicaService {
                 .map(img -> {
                     VisitaImagenResponse imgR = new VisitaImagenResponse();
                     imgR.setId(img.getId());
-                    imgR.setImagenUrl(img.getImagenUrl());
+                    imgR.setImagenUrl(img.urlDescarga());
                     imgR.setNotas(img.getNotas());
                     if (img.getLote() != null) {
                         imgR.setLoteId(img.getLote().getId());

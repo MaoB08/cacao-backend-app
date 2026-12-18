@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.mockito.InOrder;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.imageio.ImageIO;
@@ -240,6 +242,26 @@ class VisitaImagenServiceTest {
         }
 
         @Test
+        @DisplayName("Encuentra la foto aunque la base le asigne un id distinto al del archivo")
+        void descargaConIdDistintoAlDelArchivo() throws IOException {
+            UUID idArchivo = UUID.randomUUID();
+            VisitaImagen img = new VisitaImagen();
+            img.setId(UUID.randomUUID());
+            img.setVisita(visitaEnCurso);
+            String base = "http://localhost:8080/api/v1/visitas/" + visitaEnCurso.getId() + "/imagenes/";
+            img.setImagenUrl(base + idArchivo + "/archivo");
+            java.nio.file.Path carpeta = tempUploadDir.resolve("visitas").resolve(visitaEnCurso.getId().toString());
+            Files.createDirectories(carpeta);
+            Files.write(carpeta.resolve(idArchivo + ".jpg"), new byte[]{1, 2, 3});
+            when(visitaImagenRepository.findById(img.getId())).thenReturn(Optional.of(img));
+            when(visitaImagenRepository.findByVisitaOrderByCreatedAtDesc(visitaEnCurso)).thenReturn(List.of(img));
+
+            assertEquals(3, service.obtenerArchivo(visitaEnCurso.getId(), img.getId(), "agronomo@cacaoscan.com").getContentLength());
+            assertEquals(base + img.getId() + "/archivo",
+                    service.listarImagenes(visitaEnCurso.getId(), "agronomo@cacaoscan.com").get(0).getImagenUrl());
+        }
+
+        @Test
         @DisplayName("Usuario ajeno recibe 403 al intentar acceder a la galería")
         void usuarioAjenoRecibe403() {
             Usuario ajeno = new Usuario();
@@ -326,7 +348,11 @@ class VisitaImagenServiceTest {
             diagEntity.setNombreEnfermedad(mockResponse.getNombreEnfermedad());
             when(diagnosticoRepository.findById(mockResponse.getId())).thenReturn(Optional.of(diagEntity));
 
-            ReflectionTestUtils.setField(service, "diagnosticoService", mockDiagService);
+            // El guardado va en una transacción que se abre después de responder la IA
+            PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+            service = new VisitaImagenService(visitaRepository, visitaImagenRepository, loteRepository,
+                    agronomoFincaService, diagnosticoRepository, usuarioRepository, mockDiagService, tx);
+            ReflectionTestUtils.setField(service, "uploadsDir", tempUploadDir.toString());
             ReflectionTestUtils.setField(service, "mlServiceUrl", "http://localhost:8000");
 
             AnalisisImagenResponse resp = service.analizarImagen(
@@ -338,6 +364,11 @@ class VisitaImagenServiceTest {
             assertEquals("94.5%", resp.getConfianza());
             assertEquals(mockResponse.getId(), resp.getAnalisisId());
             verify(visitaImagenRepository).save(img);
+            InOrder orden = inOrder(mockDiagService, tx);
+            orden.verify(mockDiagService).procesarAnalisisIA(any(), any());
+            orden.verify(tx).getTransaction(any());
+            orden.verify(mockDiagService).guardarDiagnostico(any(), any());
+            orden.verify(tx).commit(any());
         }
     }
 }

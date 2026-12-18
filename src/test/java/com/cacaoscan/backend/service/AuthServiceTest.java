@@ -22,6 +22,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -82,6 +84,32 @@ public class AuthServiceTest {
         assertEquals(email, response.getUser().getEmail());
         verify(rateLimiterService).resetAttempts(email, ip);
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    public void testLogin_ConservaOtrosDispositivosHastaElMaximo() {
+        LoginRequest request = new LoginRequest();
+        request.setEmail(email);
+        request.setPassword(password);
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn(email);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(usuarioRepository.findByEmailOrTelefono(email, email)).thenReturn(Optional.of(usuario));
+
+        // De la más reciente a la más antigua; la segunda está vencida
+        List<RefreshToken> sesiones = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            RefreshToken t = new RefreshToken();
+            t.setId(UUID.randomUUID());
+            t.setExpiryDate(LocalDateTime.now().plusDays(i == 1 ? -1 : 1));
+            sesiones.add(t);
+        }
+        when(refreshTokenRepository.findByUsuarioOrderByCreatedAtDesc(usuario)).thenReturn(sesiones);
+
+        authService.login(request, ip);
+
+        // Quedan 4 vigentes + la nueva = 5; sale la vencida y la más antigua
+        verify(refreshTokenRepository).eliminar(List.of(sesiones.get(1).getId(), sesiones.get(5).getId()));
     }
 
     @Test

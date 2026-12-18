@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,9 +16,11 @@ import java.util.UUID;
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    List<RefreshToken> findByUsuarioOrderByCreatedAtDesc(Usuario usuario);
+
     @Modifying
-    @Query("DELETE FROM RefreshToken r WHERE r.usuario = :usuario")
-    void deleteByUsuario(Usuario usuario);
+    @Query("DELETE FROM RefreshToken r WHERE r.id IN :ids")
+    void eliminar(Collection<UUID> ids);
 
     @Modifying
     @Query("DELETE FROM RefreshToken r WHERE r.usuario.id = :usuarioId")

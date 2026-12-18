@@ -82,8 +82,7 @@ public class DeteccionGeoreferenciadaService {
             deteccion.setInspeccion(inspeccion);
 
             // Actualizar conteo de la inspección
-            inspeccion.setTotalEnfermedades(inspeccion.getTotalEnfermedades() + 1);
-            inspeccionRepository.save(inspeccion);
+            inspeccionRepository.sumarEnfermedad(inspeccion.getId());
         }
 
         DeteccionGeoreferenciada saved = deteccionRepository.save(deteccion);

@@ -124,6 +124,26 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
+    /** Otra persona o dispositivo modificó el mismo registro a la vez. */
+    @ExceptionHandler(org.springframework.dao.ConcurrencyFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleConcurrencyFailure(org.springframework.dao.ConcurrencyFailureException ex) {
+        logger.warn("Edición simultánea rechazada: {}", ex.getMessage());
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", "conflicto_edicion");
+        body.put("mensaje", "Otra persona o dispositivo cambió estos datos al mismo tiempo. Actualiza la pantalla e inténtalo de nuevo.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /** Restricción de la base: p. ej. dos registros simultáneos con el mismo correo. */
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException ex) {
+        logger.warn("Operación rechazada por una restricción de la base de datos: {}", ex.getClass().getSimpleName());
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", "conflicto_datos");
+        body.put("mensaje", "No se pudo guardar porque estos datos ya existen o están en uso.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) {
         logger.error("Error no controlado detectado en el servidor: ", ex);
