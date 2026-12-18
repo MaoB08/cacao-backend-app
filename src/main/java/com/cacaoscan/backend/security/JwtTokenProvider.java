@@ -30,6 +30,9 @@ public class JwtTokenProvider {
     @Value("${app.jwt.accessExpirationMs}")
     private long jwtAccessExpirationMs;
 
+    /** Uno para todas las peticiones: crearlo recorre las librerías del programa y gastaba la mitad de la CPU. */
+    private JwtParser lector;
+
     @jakarta.annotation.PostConstruct
     public void validateSecret() {
         if (jwtSecret == null || jwtSecret.isBlank()) {
@@ -42,6 +45,7 @@ public class JwtTokenProvider {
         if (bytes.length < 32) {
             throw new IllegalStateException("ERROR DE SEGURIDAD: La clave JWT_SECRET debe tener al menos 32 caracteres (256 bits) de longitud.");
         }
+        lector = Jwts.parserBuilder().setSigningKey(getSigningKey()).build();
     }
 
     private Key getSigningKey() {
@@ -66,13 +70,7 @@ public class JwtTokenProvider {
     }
 
     public String getUsernameFromJwt(String token) {
-        Claims claims = Jwts.parserBuilder()
-                .setSigningKey(getSigningKey())
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
-
-        return claims.getSubject();
+        return lector.parseClaimsJws(token).getBody().getSubject();
     }
 
     /**
@@ -80,11 +78,7 @@ public class JwtTokenProvider {
      */
     public long getExpirationRemainingMs(String token) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(getSigningKey())
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+            Claims claims = lector.parseClaimsJws(token).getBody();
             long expirationMs = claims.getExpiration().getTime();
             long nowMs = System.currentTimeMillis();
             return Math.max(0, expirationMs - nowMs);
@@ -95,7 +89,7 @@ public class JwtTokenProvider {
 
     public boolean validateToken(String authToken) {
         try {
-            Jwts.parserBuilder().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
+            lector.parseClaimsJws(authToken);
             return true;
         } catch (ExpiredJwtException ex) {
             // Caso normal: el cliente renueva el token con /auth/refresh.

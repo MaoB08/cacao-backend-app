@@ -96,6 +96,27 @@ Para volver a trabajar con una copia restaurada, arranca el backend con `DB_NAME
 
 ---
 
+## 📈 Medir cuántas personas aguanta
+
+```powershell
+mvn package -DskipTests
+powershell -ExecutionPolicy Bypass -File carga\medir.ps1 -Usuarios '200,400' -Borrar
+```
+
+Simula personas que abren Casa, el mapa, el historial y las ventas, con pausas de 1 a 3 segundos. Usa k6 en Docker, una base aparte (`cacaodb_carga`) con datos inventados y su propio backend en el puerto 8090: no toca `cacaodb` ni sirve para apuntar a un servidor remoto. Cierra otros programas antes; se corta sola si falta memoria.
+
+Resultado del 17-12-2026 en un portátil de 12 hilos y 16 GB, con todo en el mismo equipo. El p95 es el tiempo que no supera el 95 % de las peticiones:
+
+| Personas a la vez | p95 antes | p95 ahora | Errores |
+|---|---|---|---|
+| 200 | 40 ms | 28 ms | 0 % |
+| 400 | 512 ms | 31 ms | 0 % |
+| 600 | sin medir | 58 ms | 0 % |
+
+No incluye el diagnóstico con IA, la subida de fotos ni la velocidad de la red del teléfono. Las conexiones a la base se ajustan con `DB_POOL_SIZE` (20 por defecto).
+
+---
+
 ## 📖 Documentación de la API (OpenAPI)
 
 Una vez que la aplicación esté corriendo, puedes acceder a la documentación interactiva y probar los endpoints desde Swagger UI en:
