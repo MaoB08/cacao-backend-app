@@ -48,6 +48,14 @@ public class Finca {
     @OneToMany(mappedBy = "finca", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Lote> lotes = new ArrayList<>();
 
+    /** Lo cuenta la base de datos: las listas no necesitan cargar los lotes con sus polígonos. */
+    @org.hibernate.annotations.Formula("(select count(*) from lotes lt where lt.finca_id = id)")
+    private int totalLotes;
+
+    public int getTotalLotes() {
+        return totalLotes;
+    }
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

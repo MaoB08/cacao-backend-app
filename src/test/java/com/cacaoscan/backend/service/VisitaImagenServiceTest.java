@@ -256,8 +256,8 @@ class VisitaImagenServiceTest {
             when(visitaImagenRepository.findById(img.getId())).thenReturn(Optional.of(img));
             when(visitaImagenRepository.findByVisitaOrderByCreatedAtDesc(visitaEnCurso)).thenReturn(List.of(img));
 
-            assertEquals(3, service.obtenerArchivo(visitaEnCurso.getId(), img.getId(), "agronomo@cacaoscan.com").getContentLength());
-            assertEquals(base + img.getId() + "/archivo",
+            assertEquals(3, service.obtenerArchivo(visitaEnCurso.getId(), img.getId(), "agronomo@cacaoscan.com", false).getContentLength());
+            assertEquals("/api/v1/visitas/" + visitaEnCurso.getId() + "/imagenes/" + img.getId() + "/archivo",
                     service.listarImagenes(visitaEnCurso.getId(), "agronomo@cacaoscan.com").get(0).getImagenUrl());
         }
 

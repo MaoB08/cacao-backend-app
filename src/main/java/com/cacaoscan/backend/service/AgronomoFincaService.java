@@ -226,7 +226,7 @@ public class AgronomoFincaService {
         response.setAreaTotalHectareas(finca.getAreaTotalHectareas());
         response.setDescripcion(finca.getDescripcion());
         response.setActiva(finca.isActiva());
-        response.setTotalLotes(finca.getLotes() != null ? finca.getLotes().size() : 0);
+        response.setTotalLotes(finca.getTotalLotes());
         response.setCreatedAt(finca.getCreatedAt());
         return response;
     }

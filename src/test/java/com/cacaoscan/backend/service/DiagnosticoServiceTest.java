@@ -243,7 +243,7 @@ class DiagnosticoServiceTest {
         when(diagnosticoRepository.findFirstByImagenUrlEndingWith("/" + fileName)).thenReturn(Optional.of(diag));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                diagnosticoService.obtenerArchivoImagen(fileName, "atacante@test.com"));
+                diagnosticoService.obtenerArchivoImagen(fileName, "atacante@test.com", true));
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 

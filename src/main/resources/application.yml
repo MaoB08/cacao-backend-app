@@ -25,6 +25,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # Cargar relaciones por bloques: una consulta por cada 50 filas en lugar de una por fila
+        default_batch_fetch_size: 50
 
   data:
     redis:
@@ -61,6 +63,9 @@ spring:
       max-request-size: 10MB
 
 server:
+  # Los polígonos del mapa y las listas se comprimen: menos datos móviles en la finca
+  compression:
+    enabled: true
   # "none": se usa la IP real de la conexión. Detrás de un proxy inverso de
   # confianza, configurar FORWARD_HEADERS_STRATEGY=framework para respetar X-Forwarded-For.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}

@@ -10,10 +10,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
-import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -56,14 +56,16 @@ public class VentaCacaoController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar Ventas", description = "Obtiene el historial completo de ventas registradas del agricultor autenticado")
+    @Operation(summary = "Listar Ventas", description = "Historial de ventas del agricultor autenticado por páginas, de la más reciente a la más antigua")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Historial obtenido exitosamente"),
             @ApiResponse(responseCode = "401", description = "No autorizado")
     })
-    public ResponseEntity<List<VentaCacaoResponse>> obtenerVentas(Principal principal) {
-        List<VentaCacaoResponse> ventas = ventaCacaoService.obtenerVentasUsuario(principal.getName());
-        return ResponseEntity.ok(ventas);
+    public ResponseEntity<Page<VentaCacaoResponse>> obtenerVentas(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal) {
+        return ResponseEntity.ok(ventaCacaoService.obtenerVentasUsuario(principal.getName(), page, size));
     }
 
     @DeleteMapping("/{id}")

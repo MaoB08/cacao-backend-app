@@ -6,6 +6,7 @@ import com.cacaoscan.backend.exception.ResourceNotFoundException;
 import com.cacaoscan.backend.model.*;
 import com.cacaoscan.backend.repository.*;
 import com.cacaoscan.backend.util.ImageValidationUtils;
+import com.cacaoscan.backend.util.Miniaturas;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -186,7 +187,7 @@ public class VisitaImagenService {
     // ======================== Descargar / Servir Archivo ========================
 
     @Transactional(readOnly = true)
-    public ArchivoImagenResponse obtenerArchivo(UUID visitaId, UUID imagenId, String userEmail) {
+    public ArchivoImagenResponse obtenerArchivo(UUID visitaId, UUID imagenId, String userEmail, boolean miniatura) {
         Usuario usuario = obtenerUsuario(userEmail);
         VisitaTecnica visita = visitaRepository.findById(visitaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Visita no encontrada"));
@@ -203,7 +204,9 @@ public class VisitaImagenService {
         // Buscar archivo en directorio privado
         Path targetFile = localizarArchivoFisico(visitaId, imagen);
         try {
-            byte[] data = Files.readAllBytes(targetFile);
+            byte[] data = miniatura
+                    ? Miniaturas.leer(targetFile, Paths.get(uploadsDir, "miniaturas"))
+                    : Files.readAllBytes(targetFile);
             String mime = ImageValidationUtils.detectImageType(data);
             if (mime == null) mime = "image/jpeg";
 

@@ -10,12 +10,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -53,13 +53,15 @@ public class DiagnosticoController {
     }
 
     @GetMapping
-    @Operation(summary = "Obtener Historial de Diagnósticos", description = "Devuelve todos los diagnósticos analizados por el usuario ordenados por fecha descendente")
-    public ResponseEntity<List<DiagnosticoResponse>> obtenerHistorial(Principal principal) {
+    @Operation(summary = "Obtener Historial de Diagnósticos", description = "Diagnósticos del usuario por páginas, del más reciente al más antiguo")
+    public ResponseEntity<Page<DiagnosticoResponse>> obtenerHistorial(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal) {
         if (principal == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
         }
-        List<DiagnosticoResponse> historial = diagnosticoService.obtenerHistorialUsuario(principal.getName());
-        return ResponseEntity.ok(historial);
+        return ResponseEntity.ok(diagnosticoService.obtenerHistorialUsuario(principal.getName(), page, size));
     }
 
     @GetMapping("/{id}")
@@ -87,11 +89,13 @@ public class DiagnosticoController {
 
     @GetMapping("/archivo/{fileName}")
     @Operation(summary = "Obtener archivo de imagen de diagnóstico", description = "Sirve de forma autenticada la fotografía de un diagnóstico para su propietario o agrónomo asignado")
-    public ResponseEntity<Resource> obtenerArchivo(@PathVariable String fileName, Principal principal) {
+    public ResponseEntity<Resource> obtenerArchivo(@PathVariable String fileName,
+                                                   @RequestParam(defaultValue = "false") boolean miniatura,
+                                                   Principal principal) {
         if (principal == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
         }
-        ArchivoImagenResponse resp = diagnosticoService.obtenerArchivoImagen(fileName, principal.getName());
+        ArchivoImagenResponse resp = diagnosticoService.obtenerArchivoImagen(fileName, principal.getName(), miniatura);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, resp.getMediaType())
                 .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resp.getContentLength()))

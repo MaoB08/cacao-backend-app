@@ -9,6 +9,10 @@ import com.cacaoscan.backend.repository.DiagnosticoRepository;
 import com.cacaoscan.backend.repository.UsuarioRepository;
 import com.cacaoscan.backend.service.VisitaImagenService.ArchivoImagenResponse;
 import com.cacaoscan.backend.util.ImageValidationUtils;
+import com.cacaoscan.backend.util.Miniaturas;
+import com.cacaoscan.backend.util.Paginacion;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,7 +33,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @Service
 public class DiagnosticoService {
@@ -319,14 +322,14 @@ public class DiagnosticoService {
      * Obtiene los diagnósticos del agricultor autenticado.
      */
     @Transactional(readOnly = true)
-    public List<DiagnosticoResponse> obtenerHistorialUsuario(String userEmail) {
+    public Page<DiagnosticoResponse> obtenerHistorialUsuario(String userEmail, int page, int size) {
         Usuario usuario = usuarioRepository.findByIdentificador(userEmail)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
 
-        return diagnosticoRepository.findByUsuarioOrderByCreatedAtDesc(usuario)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        // El id desempata para que las páginas no repitan ni salten filas
+        return diagnosticoRepository.findByUsuario(usuario,
+                        Paginacion.de(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+                .map(this::mapToResponse);
     }
 
     /**
@@ -367,7 +370,7 @@ public class DiagnosticoService {
     }
 
     @Transactional(readOnly = true)
-    public ArchivoImagenResponse obtenerArchivoImagen(String fileName, String userEmail) {
+    public ArchivoImagenResponse obtenerArchivoImagen(String fileName, String userEmail, boolean miniatura) {
         if (fileName == null || !SAFE_FILENAME_PATTERN.matcher(fileName).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nombre de archivo inválido");
         }
@@ -385,7 +388,7 @@ public class DiagnosticoService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a esta imagen");
         }
 
-        return leerArchivoDiagnostico(fileName);
+        return leerArchivoDiagnostico(fileName, miniatura);
     }
 
     @Transactional(readOnly = true)
@@ -401,7 +404,7 @@ public class DiagnosticoService {
         if (!SAFE_FILENAME_PATTERN.matcher(fileName).matches()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no disponible en almacenamiento local");
         }
-        return leerArchivoDiagnostico(fileName);
+        return leerArchivoDiagnostico(fileName, false);
     }
 
     private Diagnostico buscarConAcceso(UUID diagnosticoId, String userEmail) {
@@ -430,14 +433,16 @@ public class DiagnosticoService {
         return false;
     }
 
-    private ArchivoImagenResponse leerArchivoDiagnostico(String fileName) {
+    private ArchivoImagenResponse leerArchivoDiagnostico(String fileName, boolean miniatura) {
         Path baseDir = Paths.get(uploadsDir != null ? uploadsDir : "uploads", "diagnosticos").toAbsolutePath().normalize();
         Path target = baseDir.resolve(fileName).normalize();
         if (!target.startsWith(baseDir) || !Files.exists(target)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archivo de imagen no encontrado");
         }
         try {
-            byte[] data = Files.readAllBytes(target);
+            byte[] data = miniatura
+                    ? Miniaturas.leer(target, baseDir.resolveSibling("miniaturas"))
+                    : Files.readAllBytes(target);
             String mime = ImageValidationUtils.detectImageType(data);
             if (mime == null) {
                 mime = "image/jpeg";

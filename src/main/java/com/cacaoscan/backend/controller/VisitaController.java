@@ -153,9 +153,10 @@ public class VisitaController {
     public ResponseEntity<Resource> obtenerArchivo(
             @PathVariable UUID id,
             @PathVariable UUID imgId,
+            @RequestParam(defaultValue = "false") boolean miniatura,
             Principal principal) {
         validarPrincipal(principal);
-        ArchivoImagenResponse resp = visitaImagenService.obtenerArchivo(id, imgId, principal.getName());
+        ArchivoImagenResponse resp = visitaImagenService.obtenerArchivo(id, imgId, principal.getName(), miniatura);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, resp.getMediaType())
                 .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resp.getContentLength()))

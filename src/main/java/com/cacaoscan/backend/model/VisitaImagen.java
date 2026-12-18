@@ -48,12 +48,12 @@ public class VisitaImagen {
     public void setId(UUID id) { this.id = id; }
 
     /**
-     * Dirección para descargar la imagen. Al guardar, la base asigna un id distinto del que
-     * quedó escrito en imagenUrl (.../imagenes/{archivo}/archivo), así que se usa el id real.
+     * Dirección para descargar la imagen con sesión. No se usa imagenUrl porque puede traer un
+     * formato antiguo que ya no se publica o un id distinto del que asignó la base.
      */
     public String urlDescarga() {
-        if (imagenUrl == null || id == null) return imagenUrl;
-        return imagenUrl.replaceFirst("/imagenes/[^/]+/archivo$", "/imagenes/" + id + "/archivo");
+        if (id == null || visita == null) return imagenUrl;
+        return "/api/v1/visitas/" + visita.getId() + "/imagenes/" + id + "/archivo";
     }
 
     public VisitaTecnica getVisita() { return visita; }

@@ -7,13 +7,14 @@ import com.cacaoscan.backend.model.Usuario;
 import com.cacaoscan.backend.model.VentaCacao;
 import com.cacaoscan.backend.repository.UsuarioRepository;
 import com.cacaoscan.backend.repository.VentaCacaoRepository;
+import com.cacaoscan.backend.util.Paginacion;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class VentaCacaoService {
@@ -46,14 +47,14 @@ public class VentaCacaoService {
     }
 
     @Transactional(readOnly = true)
-    public List<VentaCacaoResponse> obtenerVentasUsuario(String email) {
+    public Page<VentaCacaoResponse> obtenerVentasUsuario(String email, int page, int size) {
         Usuario usuario = usuarioRepository.findByIdentificador(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
-        return ventaCacaoRepository.findByUsuarioIdOrderByFechaDesc(usuario.getId())
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        // El id desempata para que las páginas no repitan ni salten filas
+        return ventaCacaoRepository.findByUsuarioId(usuario.getId(),
+                        Paginacion.de(page, size, Sort.by(Sort.Direction.DESC, "fecha", "id")))
+                .map(this::mapToResponse);
     }
 
     @Transactional

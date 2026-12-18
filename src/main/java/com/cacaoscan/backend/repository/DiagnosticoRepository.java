@@ -12,7 +12,7 @@ import java.util.UUID;
 
 @Repository
 public interface DiagnosticoRepository extends JpaRepository<Diagnostico, UUID> {
-    List<Diagnostico> findByUsuarioOrderByCreatedAtDesc(Usuario usuario);
+    org.springframework.data.domain.Page<Diagnostico> findByUsuario(Usuario usuario, org.springframework.data.domain.Pageable pageable);
     List<Diagnostico> findTop5ByUsuarioOrderByCreatedAtDesc(Usuario usuario);
 
     @Query("SELECT COUNT(d) FROM Diagnostico d WHERE d.usuario.id = :usuarioId")
