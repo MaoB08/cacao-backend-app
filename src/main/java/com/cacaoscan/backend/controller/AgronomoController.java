@@ -6,8 +6,8 @@ import com.cacaoscan.backend.service.AgronomoFincaService;
 import com.cacaoscan.backend.service.VisitaTecnicaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.cacaoscan.backend.util.Paginacion;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +42,7 @@ public class AgronomoController {
         validarPrincipal(principal);
         Page<FincaResponse> fincas = agronomoFincaService.listarFincasAsignadas(
                 principal.getName(), search,
-                PageRequest.of(page, size, Sort.by("finca.nombre").ascending()));
+                Paginacion.de(page, size, Sort.by("finca.nombre").ascending()));
         return ResponseEntity.ok(fincas);
     }
 

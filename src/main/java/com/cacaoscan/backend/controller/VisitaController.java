@@ -5,9 +5,8 @@ import com.cacaoscan.backend.service.VisitaTecnicaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.cacaoscan.backend.util.Paginacion;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -54,9 +53,10 @@ public class VisitaController {
 
     @GetMapping
     @Operation(summary = "Listar visitas",
-               description = "Lista las visitas del agrónomo autenticado con filtros opcionales")
+               description = "Lista las visitas del agrónomo autenticado. Filtros opcionales: uno o varios estados separados por coma, texto (finca, municipio, productor o motivo), finca y fechas")
     public ResponseEntity<Page<VisitaResumenResponse>> listarVisitas(
-            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) List<String> estado,
+            @RequestParam(required = false) String busqueda,
             @RequestParam(required = false) UUID fincaId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta,
@@ -65,8 +65,8 @@ public class VisitaController {
             Principal principal) {
         validarPrincipal(principal);
         Page<VisitaResumenResponse> visitas = visitaTecnicaService.listarVisitas(
-                principal.getName(), estado, fincaId, desde, hasta,
-                PageRequest.of(page, size, Sort.by("fechaProgramada").ascending()));
+                principal.getName(), estado, busqueda, fincaId, desde, hasta,
+                Paginacion.de(page, size));
         return ResponseEntity.ok(visitas);
     }
 

@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -92,7 +93,7 @@ class AgricultorVisitaServiceTest {
             when(usuarioRepository.findByIdentificador("desconocido@cacao.com")).thenReturn(Optional.empty());
 
             ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                    service.listarVisitasAgricultor("desconocido@cacao.com", null, PageRequest.of(0, 10)));
+                    service.listarVisitasAgricultor("desconocido@cacao.com", null, null, PageRequest.of(0, 10)));
 
             assertEquals(404, ex.getStatusCode().value());
         }
@@ -103,7 +104,7 @@ class AgricultorVisitaServiceTest {
             when(usuarioRepository.findByIdentificador("agronomo@cacao.com")).thenReturn(Optional.of(agronomo));
 
             ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                    service.listarVisitasAgricultor("agronomo@cacao.com", null, PageRequest.of(0, 10)));
+                    service.listarVisitasAgricultor("agronomo@cacao.com", null, null, PageRequest.of(0, 10)));
 
             assertEquals(403, ex.getStatusCode().value());
             assertTrue(ex.getReason().contains("Solo los agricultores"));
@@ -133,10 +134,10 @@ class AgricultorVisitaServiceTest {
         void listarVisitas_excluyeNotasInternasYExponeRecomendaciones() {
             when(usuarioRepository.findByIdentificador("pedro@cacao.com")).thenReturn(Optional.of(agricultor));
             Page<VisitaTecnica> page = new PageImpl<>(List.of(visita));
-            when(visitaRepository.findByAgricultorWithFilters(eq(agricultor), isNull(), any(Pageable.class)))
+            when(visitaRepository.findByAgricultorWithFilters(eq(agricultor), eq(EnumSet.allOf(EstadoVisita.class)), isNull(), any(Pageable.class)))
                     .thenReturn(page);
 
-            Page<VisitaAgricultorResumen> resultado = service.listarVisitasAgricultor("pedro@cacao.com", null, PageRequest.of(0, 10));
+            Page<VisitaAgricultorResumen> resultado = service.listarVisitasAgricultor("pedro@cacao.com", null, null, PageRequest.of(0, 10));
 
             assertNotNull(resultado);
             assertEquals(1, resultado.getContent().size());
@@ -162,13 +163,13 @@ class AgricultorVisitaServiceTest {
         void listarVisitas_conFiltroFinca() {
             UUID fincaFiltro = finca.getId();
             when(usuarioRepository.findByIdentificador("pedro@cacao.com")).thenReturn(Optional.of(agricultor));
-            when(visitaRepository.findByAgricultorWithFilters(eq(agricultor), eq(fincaFiltro), any(Pageable.class)))
+            when(visitaRepository.findByAgricultorWithFilters(eq(agricultor), eq(EnumSet.of(EstadoVisita.PROGRAMADA, EstadoVisita.EN_CURSO)), eq(fincaFiltro), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of(visita)));
 
-            Page<VisitaAgricultorResumen> resultado = service.listarVisitasAgricultor("pedro@cacao.com", fincaFiltro, PageRequest.of(0, 10));
+            Page<VisitaAgricultorResumen> resultado = service.listarVisitasAgricultor("pedro@cacao.com", fincaFiltro, List.of("PROGRAMADA", "EN_CURSO"), PageRequest.of(0, 10));
 
             assertEquals(1, resultado.getTotalElements());
-            verify(visitaRepository).findByAgricultorWithFilters(eq(agricultor), eq(fincaFiltro), any(Pageable.class));
+            verify(visitaRepository).findByAgricultorWithFilters(eq(agricultor), eq(EnumSet.of(EstadoVisita.PROGRAMADA, EstadoVisita.EN_CURSO)), eq(fincaFiltro), any(Pageable.class));
         }
     }
 

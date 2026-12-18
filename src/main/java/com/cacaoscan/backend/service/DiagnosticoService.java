@@ -329,6 +329,14 @@ public class DiagnosticoService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Obtiene un diagnóstico si el solicitante es su dueño, un agrónomo asignado o un administrador.
+     */
+    @Transactional(readOnly = true)
+    public DiagnosticoResponse obtenerDiagnostico(UUID diagnosticoId, String userEmail) {
+        return mapToResponse(buscarConAcceso(diagnosticoId, userEmail));
+    }
+
     private DiagnosticoResponse mapToResponse(Diagnostico entity) {
         DiagnosticoResponse dto = new DiagnosticoResponse();
         dto.setId(entity.getId());
@@ -382,15 +390,7 @@ public class DiagnosticoService {
 
     @Transactional(readOnly = true)
     public ArchivoImagenResponse obtenerImagenPorDiagnostico(UUID diagnosticoId, String userEmail) {
-        Usuario solicitante = usuarioRepository.findByIdentificador(userEmail)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
-
-        Diagnostico diag = diagnosticoRepository.findById(diagnosticoId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diagnóstico no encontrado"));
-
-        if (!tieneAccesoADiagnostico(solicitante, diag)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este diagnóstico");
-        }
+        Diagnostico diag = buscarConAcceso(diagnosticoId, userEmail);
 
         String url = diag.getImagenUrl();
         if (url == null || url.isBlank()) {
@@ -402,6 +402,19 @@ public class DiagnosticoService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no disponible en almacenamiento local");
         }
         return leerArchivoDiagnostico(fileName);
+    }
+
+    private Diagnostico buscarConAcceso(UUID diagnosticoId, String userEmail) {
+        Usuario solicitante = usuarioRepository.findByIdentificador(userEmail)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no encontrado"));
+
+        Diagnostico diag = diagnosticoRepository.findById(diagnosticoId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Diagnóstico no encontrado"));
+
+        if (!tieneAccesoADiagnostico(solicitante, diag)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este diagnóstico");
+        }
+        return diag;
     }
 
     private boolean tieneAccesoADiagnostico(Usuario solicitante, Diagnostico diag) {

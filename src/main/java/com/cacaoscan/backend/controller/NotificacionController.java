@@ -4,8 +4,8 @@ import com.cacaoscan.backend.dto.NotificacionResponse;
 import com.cacaoscan.backend.service.NotificacionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.cacaoscan.backend.util.Paginacion;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,8 +17,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/notificaciones")
 @Tag(name = "Notificaciones", description = "Bandeja de notificaciones del usuario autenticado")
 public class NotificacionController {
-
-    private static final int MAX_PAGE_SIZE = 50;
 
     private final NotificacionService notificacionService;
 
@@ -32,9 +30,8 @@ public class NotificacionController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Principal principal) {
-        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         return ResponseEntity.ok(notificacionService.listar(principal.getName(),
-                PageRequest.of(Math.max(page, 0), safeSize)));
+                Paginacion.de(page, size)));
     }
 
     @GetMapping("/no-leidas/total")

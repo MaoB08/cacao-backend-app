@@ -9,13 +9,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.data.domain.Page;
+import com.cacaoscan.backend.util.Paginacion;
+
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 class VisitaTecnicaServiceTest {
@@ -77,6 +83,34 @@ class VisitaTecnicaServiceTest {
         lote.setNombre("Lote A");
         lote.setVariedadCacao("CCN-51");
         lote.setFinca(finca);
+    }
+
+    // ======================== Listado ========================
+
+    @Test
+    @DisplayName("El listado filtra por varios estados y trata los comodines de la búsqueda como texto")
+    void listarFiltraEnLaConsulta() {
+        when(usuarioRepository.findByIdentificador("agronomo@test.com")).thenReturn(Optional.of(agronomo));
+        when(visitaRepository.findByAgronomoWithFilters(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Page.empty());
+
+        service.listarVisitas("agronomo@test.com", List.of("programada", "EN_CURSO"), " 100%_Cacao ",
+                null, null, null, Paginacion.de(0, 20));
+
+        verify(visitaRepository).findByAgronomoWithFilters(eq(agronomo),
+                eq(EnumSet.of(EstadoVisita.PROGRAMADA, EstadoVisita.EN_CURSO)), eq("%100!%!_cacao%"),
+                isNull(), isNull(), isNull(), any());
+        assertEquals("%", VisitaTecnicaService.patronBusqueda(" "));
+        assertThrows(IllegalArgumentException.class, () -> service.listarVisitas("agronomo@test.com",
+                List.of("INVENTADO"), null, null, null, null, Paginacion.de(0, 20)));
+    }
+
+    @Test
+    @DisplayName("El tamaño de página pedido por el cliente se acota")
+    void paginaAcotada() {
+        assertEquals(Paginacion.MAX_PAGE_SIZE, Paginacion.de(0, 100_000).getPageSize());
+        assertEquals(1, Paginacion.de(-3, 0).getPageSize());
+        assertEquals(0, Paginacion.de(-3, 0).getPageNumber());
     }
 
     // ======================== Autorización ========================

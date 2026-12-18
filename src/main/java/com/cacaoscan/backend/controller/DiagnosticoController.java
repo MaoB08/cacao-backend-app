@@ -62,6 +62,15 @@ public class DiagnosticoController {
         return ResponseEntity.ok(historial);
     }
 
+    @GetMapping("/{id}")
+    @Operation(summary = "Obtener un diagnóstico", description = "Devuelve un diagnóstico guardado a su propietario o al agrónomo asignado")
+    public ResponseEntity<DiagnosticoResponse> obtenerDiagnostico(@PathVariable UUID id, Principal principal) {
+        if (principal == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
+        }
+        return ResponseEntity.ok(diagnosticoService.obtenerDiagnostico(id, principal.getName()));
+    }
+
     @GetMapping("/{id}/imagen")
     @Operation(summary = "Obtener imagen de diagnóstico", description = "Descarga de forma autenticada la imagen asociada a un diagnóstico autorizado")
     public ResponseEntity<Resource> obtenerImagenDiagnostico(@PathVariable UUID id, Principal principal) {

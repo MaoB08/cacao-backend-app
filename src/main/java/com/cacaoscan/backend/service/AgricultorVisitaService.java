@@ -43,10 +43,10 @@ public class AgricultorVisitaService {
      */
     @Transactional(readOnly = true)
     public Page<VisitaAgricultorResumen> listarVisitasAgricultor(String userEmail, UUID fincaId,
-                                                                  Pageable pageable) {
+                                                                  List<String> estados, Pageable pageable) {
         Usuario agricultor = obtenerAgricultor(userEmail);
         Page<VisitaTecnica> visitas = visitaRepository.findByAgricultorWithFilters(
-                agricultor, fincaId, pageable);
+                agricultor, EstadoVisita.filtro(estados), fincaId, pageable);
         return visitas.map(this::toResumenAgricultor);
     }
 

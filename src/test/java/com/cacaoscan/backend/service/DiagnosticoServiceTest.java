@@ -238,4 +238,29 @@ class DiagnosticoServiceTest {
                 diagnosticoService.obtenerArchivoImagen(fileName, "atacante@test.com"));
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
+
+    @Test
+    @DisplayName("obtenerDiagnostico: el dueño lo recibe, otro usuario no, y uno inexistente da 404")
+    void testObtenerDiagnosticoRespetaPropietario() {
+        Usuario duenio = new Usuario();
+        duenio.setId(UUID.randomUUID());
+        Usuario otro = new Usuario();
+        otro.setId(UUID.randomUUID());
+        Diagnostico diag = new Diagnostico();
+        diag.setId(UUID.randomUUID());
+        diag.setUsuario(duenio);
+        diag.setCodigoClase("monilia_m3");
+        UUID inexistente = UUID.randomUUID();
+
+        when(usuarioRepository.findByIdentificador("duenio@test.com")).thenReturn(Optional.of(duenio));
+        when(usuarioRepository.findByIdentificador("otro@test.com")).thenReturn(Optional.of(otro));
+        when(diagnosticoRepository.findById(diag.getId())).thenReturn(Optional.of(diag));
+        when(diagnosticoRepository.findById(inexistente)).thenReturn(Optional.empty());
+
+        assertEquals("monilia_m3", diagnosticoService.obtenerDiagnostico(diag.getId(), "duenio@test.com").getCodigoClase());
+        assertEquals(403, assertThrows(ResponseStatusException.class,
+                () -> diagnosticoService.obtenerDiagnostico(diag.getId(), "otro@test.com")).getStatusCode().value());
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> diagnosticoService.obtenerDiagnostico(inexistente, "duenio@test.com")).getStatusCode().value());
+    }
 }

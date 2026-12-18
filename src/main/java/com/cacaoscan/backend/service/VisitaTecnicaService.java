@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -108,24 +109,21 @@ public class VisitaTecnicaService {
     // ======================== Listar visitas ========================
 
     @Transactional(readOnly = true)
-    public Page<VisitaResumenResponse> listarVisitas(String userEmail, String estado,
+    public Page<VisitaResumenResponse> listarVisitas(String userEmail, List<String> estados, String busqueda,
                                                       UUID fincaId, LocalDateTime desde,
                                                       LocalDateTime hasta, Pageable pageable) {
         Usuario agronomo = agronomoFincaService.obtenerAgronomo(userEmail);
 
-        EstadoVisita estadoEnum = null;
-        if (estado != null && !estado.isBlank()) {
-            try {
-                estadoEnum = EstadoVisita.valueOf(estado.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Estado no válido: " + estado);
-            }
-        }
-
         Page<VisitaTecnica> visitas = visitaRepository.findByAgronomoWithFilters(
-                agronomo, estadoEnum, fincaId, desde, hasta, pageable);
+                agronomo, EstadoVisita.filtro(estados), patronBusqueda(busqueda), fincaId, desde, hasta, pageable);
 
         return visitas.map(this::toResumenResponse);
+    }
+
+    /** Patrón LIKE "contiene", con los comodines que escriba la persona tratados como texto. */
+    static String patronBusqueda(String busqueda) {
+        if (busqueda == null || busqueda.isBlank()) return "%";
+        return "%" + busqueda.trim().toLowerCase(Locale.ROOT).replaceAll("[!%_]", "!$0") + "%";
     }
 
     // ======================== Detalle ========================

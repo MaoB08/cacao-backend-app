@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,27 +19,38 @@ import java.util.UUID;
 public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UUID> {
 
     /**
-     * Lista visitas del agrónomo con filtros opcionales.
+     * Lista visitas del agrónomo con filtros opcionales. {@code patron} es un LIKE en minúsculas
+     * ("%" para no filtrar). El id desempata para que las páginas no repitan ni salten filas.
      */
     @Query(value = "SELECT v FROM VisitaTecnica v " +
            "JOIN FETCH v.finca f " +
            "JOIN FETCH v.agricultor a " +
            "LEFT JOIN FETCH v.lote " +
            "WHERE v.agronomo = :agronomo " +
-           "AND (cast(:estado as text) IS NULL OR v.estado = :estado) " +
+           "AND v.estado IN :estados " +
+           "AND (LOWER(f.nombre) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(f.municipio) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(a.nombre) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(v.motivo) LIKE :patron ESCAPE '!') " +
            "AND (cast(:fincaId as uuid) IS NULL OR f.id = :fincaId) " +
            "AND (cast(:desde as timestamp) IS NULL OR v.fechaProgramada >= :desde) " +
            "AND (cast(:hasta as timestamp) IS NULL OR v.fechaProgramada <= :hasta) " +
-           "ORDER BY v.fechaProgramada ASC",
+           "ORDER BY v.fechaProgramada ASC, v.id ASC",
            countQuery = "SELECT COUNT(v) FROM VisitaTecnica v " +
+           "JOIN v.finca f JOIN v.agricultor a " +
            "WHERE v.agronomo = :agronomo " +
-           "AND (cast(:estado as text) IS NULL OR v.estado = :estado) " +
-           "AND (cast(:fincaId as uuid) IS NULL OR v.finca.id = :fincaId) " +
+           "AND v.estado IN :estados " +
+           "AND (LOWER(f.nombre) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(f.municipio) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(a.nombre) LIKE :patron ESCAPE '!' " +
+           "     OR LOWER(v.motivo) LIKE :patron ESCAPE '!') " +
+           "AND (cast(:fincaId as uuid) IS NULL OR f.id = :fincaId) " +
            "AND (cast(:desde as timestamp) IS NULL OR v.fechaProgramada >= :desde) " +
            "AND (cast(:hasta as timestamp) IS NULL OR v.fechaProgramada <= :hasta)")
     Page<VisitaTecnica> findByAgronomoWithFilters(
             @Param("agronomo") Usuario agronomo,
-            @Param("estado") EstadoVisita estado,
+            @Param("estados") Collection<EstadoVisita> estados,
+            @Param("patron") String patron,
             @Param("fincaId") UUID fincaId,
             @Param("desde") LocalDateTime desde,
             @Param("hasta") LocalDateTime hasta,
@@ -112,13 +124,16 @@ public interface VisitaTecnicaRepository extends JpaRepository<VisitaTecnica, UU
            "JOIN FETCH v.agronomo ag " +
            "LEFT JOIN FETCH v.lote " +
            "WHERE v.agricultor = :agricultor " +
+           "AND v.estado IN :estados " +
            "AND (cast(:fincaId as uuid) IS NULL OR f.id = :fincaId) " +
-           "ORDER BY v.fechaProgramada DESC",
+           "ORDER BY v.fechaProgramada DESC, v.id DESC",
            countQuery = "SELECT COUNT(v) FROM VisitaTecnica v " +
            "WHERE v.agricultor = :agricultor " +
+           "AND v.estado IN :estados " +
            "AND (cast(:fincaId as uuid) IS NULL OR v.finca.id = :fincaId)")
     Page<VisitaTecnica> findByAgricultorWithFilters(
             @Param("agricultor") Usuario agricultor,
+            @Param("estados") Collection<EstadoVisita> estados,
             @Param("fincaId") UUID fincaId,
             Pageable pageable);
 

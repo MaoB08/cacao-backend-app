@@ -10,9 +10,9 @@ import com.cacaoscan.backend.repository.UsuarioRepository;
 import com.cacaoscan.backend.service.AgricultorVisitaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.cacaoscan.backend.util.Paginacion;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -177,6 +177,7 @@ public class DashboardController {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ResponseEntity<Page<VisitaAgricultorResumen>> listarVisitasAgricultor(
             @RequestParam(required = false) UUID fincaId,
+            @RequestParam(required = false) List<String> estado,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Principal principal) {
@@ -184,8 +185,8 @@ public class DashboardController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No autorizado");
         }
         Page<VisitaAgricultorResumen> visitas = agricultorVisitaService.listarVisitasAgricultor(
-                principal.getName(), fincaId,
-                PageRequest.of(page, size, Sort.by("fechaProgramada").descending()));
+                principal.getName(), fincaId, estado,
+                Paginacion.de(page, size));
         return ResponseEntity.ok(visitas);
     }
 
