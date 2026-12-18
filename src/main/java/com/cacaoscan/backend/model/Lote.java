@@ -72,6 +72,10 @@ public class Lote {
     @OneToMany(mappedBy = "lote", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DeteccionGeoreferenciada> detecciones = new ArrayList<>();
 
+    /** La pone el teléfono: reconoce un envío repetido y evita el duplicado. */
+    @Column(name = "clave_cliente", updatable = false)
+    private UUID claveCliente;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -90,6 +94,14 @@ public class Lote {
     }
 
     // ======================== Getters & Setters ========================
+
+    public UUID getClaveCliente() {
+        return claveCliente;
+    }
+
+    public void setClaveCliente(UUID claveCliente) {
+        this.claveCliente = claveCliente;
+    }
 
     public UUID getId() {
         return id;

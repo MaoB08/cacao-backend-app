@@ -77,6 +77,25 @@ El backend estará disponible en: `http://localhost:8080`
 
 ---
 
+## 💾 Copias de seguridad
+
+Los scripts de `scripts/` usan PowerShell y el contenedor `cacaoscan-postgres`. Las copias contienen datos personales: guárdalas en un disco privado, fuera del repositorio y, mejor, fuera de este equipo.
+
+```powershell
+# Copiar base y fotos (se puede hacer con la app en uso; conserva las últimas 14)
+powershell -ExecutionPolicy Bypass -File scripts\respaldo.ps1 -Destino D:\Respaldos
+
+# Restaurar en una base nueva y comprobarla. Nunca sobrescribe lo que ya existe
+powershell -ExecutionPolicy Bypass -File scripts\restaurar.ps1 -Respaldo D:\Respaldos\cultivia_AAAAMMDD_HHMMSS -FotosDestino D:\uploads_restauradas
+
+# Ver qué fotos no menciona ningún registro (solo informa; con -Mover las aparta, nunca borra)
+powershell -ExecutionPolicy Bypass -File scripts\fotos_huerfanas.ps1
+```
+
+Para volver a trabajar con una copia restaurada, arranca el backend con `DB_NAME=cacaodb_restaurada` y `UPLOADS_DIR` apuntando a las fotos restauradas. Sin `-Destino`, las copias van a `CultivIA-respaldos` en tu carpeta de usuario. No hay una tarea programada: hay que ejecutar el respaldo o programarlo.
+
+---
+
 ## 📖 Documentación de la API (OpenAPI)
 
 Una vez que la aplicación esté corriendo, puedes acceder a la documentación interactiva y probar los endpoints desde Swagger UI en:

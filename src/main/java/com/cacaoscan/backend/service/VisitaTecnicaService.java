@@ -9,8 +9,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import com.cacaoscan.backend.util.MomentoCliente;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
@@ -214,8 +216,18 @@ public class VisitaTecnicaService {
 
     @Transactional
     public VisitaDetalleResponse iniciarVisita(UUID visitaId, String userEmail) {
+        return iniciarVisita(visitaId, null, userEmail);
+    }
+
+    /** @param iniciadaEn hora del teléfono; con ella, repetir el envío no da error. */
+    @Transactional
+    public VisitaDetalleResponse iniciarVisita(UUID visitaId, Instant iniciadaEn, String userEmail) {
         Usuario agronomo = agronomoFincaService.obtenerAgronomo(userEmail);
         VisitaTecnica visita = obtenerVisitaDelAgronomo(visitaId, agronomo);
+
+        if (iniciadaEn != null && visita.getEstado() == EstadoVisita.EN_CURSO) {
+            return toDetalleResponse(visita);
+        }
 
         if (visita.getEstado() != EstadoVisita.PROGRAMADA) {
             throw new IllegalArgumentException(
@@ -223,7 +235,7 @@ public class VisitaTecnicaService {
         }
 
         visita.setEstado(EstadoVisita.EN_CURSO);
-        visita.setFechaInicioReal(LocalDateTime.now());
+        visita.setFechaInicioReal(MomentoCliente.oAhora(iniciadaEn));
 
         VisitaTecnica saved = visitaRepository.save(visita);
         return toDetalleResponse(saved);
@@ -237,18 +249,27 @@ public class VisitaTecnicaService {
         Usuario agronomo = agronomoFincaService.obtenerAgronomo(userEmail);
         VisitaTecnica visita = obtenerVisitaDelAgronomo(visitaId, agronomo);
 
+        UUID clave = request != null ? request.getClaveCliente() : null;
+        if (clave != null && clave.equals(visita.getClaveFinalizacion())) {
+            return toDetalleResponse(visita);
+        }
+
         if (visita.getEstado() != EstadoVisita.EN_CURSO) {
             throw new IllegalArgumentException(
                     "Solo se pueden finalizar visitas EN_CURSO. Estado actual: " + visita.getEstado());
         }
 
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime fin = MomentoCliente.oAhora(request != null ? request.getFinalizadaEn() : null);
+        if (visita.getFechaInicioReal() != null && fin.isBefore(visita.getFechaInicioReal())) {
+            fin = LocalDateTime.now(); // reloj del teléfono atrasado respecto al inicio
+        }
         visita.setEstado(EstadoVisita.COMPLETADA);
-        visita.setFechaFinReal(ahora);
+        visita.setFechaFinReal(fin);
+        visita.setClaveFinalizacion(clave);
 
         // Calcular duración real
         if (visita.getFechaInicioReal() != null) {
-            long minutos = java.time.Duration.between(visita.getFechaInicioReal(), ahora).toMinutes();
+            long minutos = java.time.Duration.between(visita.getFechaInicioReal(), fin).toMinutes();
             visita.setDuracionRealMin((int) minutos);
         }
 

@@ -61,5 +61,7 @@ public interface LoteRepository extends JpaRepository<Lote, UUID> {
     @Query(value = "SELECT ST_Perimeter(l.geometria::geography) FROM lotes l WHERE l.id = :loteId", nativeQuery = true)
     Double calcularPerimetroMetros(@Param("loteId") UUID loteId);
 
+    Optional<Lote> findByFincaAndClaveCliente(Finca finca, UUID claveCliente);
+
     boolean existsByFincaAndNombreIgnoreCase(Finca finca, String nombre);
 }

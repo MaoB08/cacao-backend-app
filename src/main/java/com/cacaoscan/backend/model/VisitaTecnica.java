@@ -99,6 +99,10 @@ public class VisitaTecnica {
 
     // ======================== Auditoría ========================
 
+    /** Clave del envío que finalizó la visita: permite repetirlo sin error si se perdió la respuesta. */
+    @Column(name = "clave_finalizacion")
+    private UUID claveFinalizacion;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -117,6 +121,14 @@ public class VisitaTecnica {
     }
 
     // ======================== Getters & Setters ========================
+
+    public UUID getClaveFinalizacion() {
+        return claveFinalizacion;
+    }
+
+    public void setClaveFinalizacion(UUID claveFinalizacion) {
+        this.claveFinalizacion = claveFinalizacion;
+    }
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }

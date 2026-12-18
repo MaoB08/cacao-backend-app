@@ -97,8 +97,20 @@ public class VisitaImagenService {
     @Transactional
     public VisitaImagenResponse subirImagen(UUID visitaId, MultipartFile file, UUID loteId,
                                             String notas, String userEmail) {
+        return subirImagen(visitaId, file, loteId, notas, null, userEmail);
+    }
+
+    @Transactional
+    public VisitaImagenResponse subirImagen(UUID visitaId, MultipartFile file, UUID loteId,
+                                            String notas, UUID claveCliente, String userEmail) {
         Usuario agronomo = agronomoFincaService.obtenerAgronomo(userEmail);
         VisitaTecnica visita = obtenerVisitaVerificada(visitaId, agronomo);
+
+        // Envío repetido: se comprueba antes del estado porque la visita puede haber terminado ya
+        if (claveCliente != null) {
+            var repetida = visitaImagenRepository.findByVisitaAndClaveCliente(visita, claveCliente);
+            if (repetida.isPresent()) return toImagenResponse(repetida.get());
+        }
 
         // Validar estado de la visita (debe estar EN_CURSO para registrar evidencia de campo)
         if (visita.getEstado() != EstadoVisita.EN_CURSO) {
@@ -159,6 +171,7 @@ public class VisitaImagenService {
 
         VisitaImagen imagen = new VisitaImagen();
         imagen.setId(imagenId);
+        imagen.setClaveCliente(claveCliente);
         imagen.setVisita(visita);
         imagen.setLote(lote);
         imagen.setNotas(notas);

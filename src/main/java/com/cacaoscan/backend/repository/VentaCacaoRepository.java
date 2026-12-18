@@ -17,6 +17,8 @@ public interface VentaCacaoRepository extends JpaRepository<VentaCacao, UUID> {
 
     Page<VentaCacao> findByUsuarioId(UUID usuarioId, Pageable pageable);
 
+    Optional<VentaCacao> findByUsuarioIdAndClaveCliente(UUID usuarioId, UUID claveCliente);
+
     Optional<VentaCacao> findByIdAndUsuarioId(UUID id, UUID usuarioId);
 
     @Modifying

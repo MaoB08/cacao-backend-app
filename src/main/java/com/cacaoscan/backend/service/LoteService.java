@@ -73,6 +73,11 @@ public class LoteService {
             throw new IllegalArgumentException("No tienes permisos sobre esta finca");
         }
 
+        if (request.getClaveCliente() != null) {
+            var repetido = loteRepository.findByFincaAndClaveCliente(finca, request.getClaveCliente());
+            if (repetido.isPresent()) return toDetalleResponse(repetido.get());
+        }
+
         if (loteRepository.existsByFincaAndNombreIgnoreCase(finca, request.getNombre())) {
             throw new IllegalArgumentException("Ya existe un lote con ese nombre en esta finca");
         }
@@ -88,6 +93,7 @@ public class LoteService {
         }
 
         Lote lote = new Lote();
+        lote.setClaveCliente(request.getClaveCliente());
         lote.setFinca(finca);
         lote.setNombre(request.getNombre());
         lote.setVariedadCacao(request.getVariedadCacao());

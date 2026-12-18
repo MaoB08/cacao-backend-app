@@ -156,6 +156,22 @@ class VisitaImagenServiceTest {
         }
 
         @Test
+        @DisplayName("Repetir el envío de una foto devuelve la ya guardada, aunque la visita haya terminado")
+        void envioRepetidoNoDuplica() {
+            UUID clave = UUID.randomUUID();
+            VisitaImagen existente = new VisitaImagen();
+            existente.setId(UUID.randomUUID());
+            existente.setVisita(visitaEnCurso);
+            visitaEnCurso.setEstado(EstadoVisita.COMPLETADA);
+            when(visitaImagenRepository.findByVisitaAndClaveCliente(visitaEnCurso, clave)).thenReturn(Optional.of(existente));
+            MockMultipartFile file = new MockMultipartFile("file", "foto.jpg", "image/jpeg", VALID_JPEG_BYTES);
+
+            assertEquals(existente.getId(), service.subirImagen(
+                    visitaEnCurso.getId(), file, null, null, clave, "agronomo@cacaoscan.com").getId());
+            verify(visitaImagenRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("Rechaza archivo vacío")
         void rechazaArchivoVacio() {
             MockMultipartFile file = new MockMultipartFile(

@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -88,7 +89,27 @@ public class VisitaDTOs {
         public void setMotivoCancelacion(String motivoCancelacion) { this.motivoCancelacion = motivoCancelacion; }
     }
 
+    public static class IniciarVisitaRequest {
+
+        /** Hora en que se inició en el teléfono, si se envía más tarde. */
+        private Instant iniciadaEn;
+
+        public Instant getIniciadaEn() { return iniciadaEn; }
+        public void setIniciadaEn(Instant iniciadaEn) { this.iniciadaEn = iniciadaEn; }
+    }
+
     public static class FinalizarVisitaRequest {
+
+        private UUID claveCliente;
+
+        /** Hora en que se finalizó en el teléfono, si se envía más tarde. */
+        private Instant finalizadaEn;
+
+        public UUID getClaveCliente() { return claveCliente; }
+        public void setClaveCliente(UUID claveCliente) { this.claveCliente = claveCliente; }
+
+        public Instant getFinalizadaEn() { return finalizadaEn; }
+        public void setFinalizadaEn(Instant finalizadaEn) { this.finalizadaEn = finalizadaEn; }
 
         private String observaciones;
         private String recomendaciones;

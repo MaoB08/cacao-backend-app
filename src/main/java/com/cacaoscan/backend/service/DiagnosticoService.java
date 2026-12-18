@@ -273,7 +273,13 @@ public class DiagnosticoService {
         Usuario usuario = usuarioRepository.findByIdentificador(userEmail)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
 
+        if (dto.getClaveCliente() != null) {
+            var repetido = diagnosticoRepository.findByUsuarioIdAndClaveCliente(usuario.getId(), dto.getClaveCliente());
+            if (repetido.isPresent()) return mapToResponse(repetido.get());
+        }
+
         Diagnostico entity = new Diagnostico();
+        entity.setClaveCliente(dto.getClaveCliente());
         entity.setUsuario(usuario);
         entity.setImagenUrl(dto.getImagenUrl() != null ? dto.getImagenUrl() : "");
         entity.setTieneEnfermedad(dto.isTieneEnfermedad());

@@ -73,6 +73,11 @@ public class LoteDTOs {
 
         private String notas;
 
+        private UUID claveCliente;
+
+        public UUID getClaveCliente() { return claveCliente; }
+        public void setClaveCliente(UUID claveCliente) { this.claveCliente = claveCliente; }
+
         public UUID getFincaId() { return fincaId; }
         public void setFincaId(UUID fincaId) { this.fincaId = fincaId; }
 

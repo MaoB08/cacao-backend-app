@@ -7,6 +7,7 @@ import com.cacaoscan.backend.model.Usuario;
 import com.cacaoscan.backend.model.VentaCacao;
 import com.cacaoscan.backend.repository.UsuarioRepository;
 import com.cacaoscan.backend.repository.VentaCacaoRepository;
+import com.cacaoscan.backend.util.MomentoCliente;
 import com.cacaoscan.backend.util.Paginacion;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
@@ -34,7 +35,14 @@ public class VentaCacaoService {
         Usuario usuario = usuarioRepository.findByIdentificador(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
+        if (request.getClaveCliente() != null) {
+            var repetida = ventaCacaoRepository.findByUsuarioIdAndClaveCliente(usuario.getId(), request.getClaveCliente());
+            if (repetida.isPresent()) return mapToResponse(repetida.get());
+        }
+
         VentaCacao venta = new VentaCacao();
+        venta.setClaveCliente(request.getClaveCliente());
+        venta.setFecha(MomentoCliente.oAhora(request.getRegistradaEn()));
         venta.setUsuario(usuario);
         venta.setCantidad(request.getCantidad());
         venta.setUnidad(request.getUnidad());

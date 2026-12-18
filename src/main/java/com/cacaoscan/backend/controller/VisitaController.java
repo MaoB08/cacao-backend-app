@@ -107,9 +107,11 @@ public class VisitaController {
                description = "Cambia el estado a EN_CURSO y registra la hora real de inicio")
     public ResponseEntity<VisitaDetalleResponse> iniciarVisita(
             @PathVariable UUID id,
+            @RequestBody(required = false) IniciarVisitaRequest request,
             Principal principal) {
         validarPrincipal(principal);
-        return ResponseEntity.ok(visitaTecnicaService.iniciarVisita(id, principal.getName()));
+        return ResponseEntity.ok(visitaTecnicaService.iniciarVisita(
+                id, request != null ? request.getIniciadaEn() : null, principal.getName()));
     }
 
     @PostMapping("/{id}/finalizar")
@@ -131,9 +133,11 @@ public class VisitaController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) UUID loteId,
             @RequestParam(required = false) String notas,
+            @RequestParam(required = false) UUID claveCliente,
             Principal principal) {
         validarPrincipal(principal);
-        VisitaImagenResponse response = visitaImagenService.subirImagen(id, file, loteId, notas, principal.getName());
+        VisitaImagenResponse response = visitaImagenService.subirImagen(
+                id, file, loteId, notas, claveCliente, principal.getName());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

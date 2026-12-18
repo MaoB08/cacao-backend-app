@@ -374,6 +374,30 @@ class VisitaTecnicaServiceTest {
         }
 
         @Test
+        @DisplayName("Visita hecha sin señal: conserva las horas del campo y admite reenvíos")
+        void visitaEnviadaDespues() {
+            java.time.Instant inicio = java.time.Instant.now().minus(java.time.Duration.ofHours(5));
+            service.iniciarVisita(visita.getId(), inicio, "agronomo@test.com");
+            VisitaDetalleResponse repetido = service.iniciarVisita(visita.getId(), inicio, "agronomo@test.com");
+            assertEquals("EN_CURSO", repetido.getEstado());
+
+            FinalizarVisitaRequest request = new FinalizarVisitaRequest();
+            request.setClaveCliente(UUID.randomUUID());
+            request.setFinalizadaEn(inicio.plus(java.time.Duration.ofMinutes(90)));
+            service.finalizarVisita(visita.getId(), request, "agronomo@test.com");
+            VisitaDetalleResponse otra = service.finalizarVisita(visita.getId(), request, "agronomo@test.com");
+
+            assertEquals("COMPLETADA", otra.getEstado());
+            assertEquals(90, otra.getDuracionRealMin());
+            verify(notificacionService, times(1)).notificarVisitaCompletada(visita);
+
+            // Otro envío distinto sobre una visita terminada sigue siendo un error
+            request.setClaveCliente(UUID.randomUUID());
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.finalizarVisita(visita.getId(), request, "agronomo@test.com"));
+        }
+
+        @Test
         @DisplayName("PROGRAMADA → CANCELADA con motivo")
         void cancelarVisita() {
             CancelarVisitaRequest request = new CancelarVisitaRequest();

@@ -1,5 +1,7 @@
 package com.cacaoscan.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +52,14 @@ public class DiagnosticoDTOs {
         private List<RecomendacionItem> recomendaciones;
         private LocalDateTime createdAt;
 
+        /** Solo de entrada: reconoce un guardado repetido desde el teléfono. */
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+        private UUID claveCliente;
+
         public DiagnosticoResponse() {}
+
+        public UUID getClaveCliente() { return claveCliente; }
+        public void setClaveCliente(UUID claveCliente) { this.claveCliente = claveCliente; }
 
         public UUID getId() { return id; }
         public void setId(UUID id) { this.id = id; }

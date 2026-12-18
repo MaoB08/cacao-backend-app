@@ -35,6 +35,10 @@ public class VentaCacao {
     @Column(nullable = false)
     private LocalDateTime fecha;
 
+    /** La pone el teléfono: reconoce un envío repetido y evita el duplicado. */
+    @Column(name = "clave_cliente", updatable = false)
+    private UUID claveCliente;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -44,6 +48,14 @@ public class VentaCacao {
             fecha = LocalDateTime.now();
         }
         createdAt = LocalDateTime.now();
+    }
+
+    public UUID getClaveCliente() {
+        return claveCliente;
+    }
+
+    public void setClaveCliente(UUID claveCliente) {
+        this.claveCliente = claveCliente;
     }
 
     public UUID getId() {

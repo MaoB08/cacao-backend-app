@@ -26,6 +26,8 @@ public interface DiagnosticoRepository extends JpaRepository<Diagnostico, UUID> 
 
     java.util.Optional<Diagnostico> findFirstByUsuarioOrderByCreatedAtDesc(Usuario usuario);
 
+    java.util.Optional<Diagnostico> findByUsuarioIdAndClaveCliente(UUID usuarioId, UUID claveCliente);
+
     java.util.Optional<Diagnostico> findFirstByImagenUrlEndingWith(String suffix);
 
     List<Diagnostico> findTop10ByTieneEnfermedadTrueOrderByCreatedAtDesc();

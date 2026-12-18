@@ -49,12 +49,24 @@ public class Diagnostico {
     @Column(name = "concluyente")
     private Boolean concluyente = true;
 
+    /** La pone el teléfono: reconoce un envío repetido y evita el duplicado. */
+    @Column(name = "clave_cliente", updatable = false)
+    private UUID claveCliente;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
+    }
+
+    public UUID getClaveCliente() {
+        return claveCliente;
+    }
+
+    public void setClaveCliente(UUID claveCliente) {
+        this.claveCliente = claveCliente;
     }
 
     public UUID getId() {
